@@ -52,6 +52,10 @@ type GraphicUserRow = {
   role: string;
   is_active: boolean;
 };
+type CreatorUserRow = {
+  id: string;
+  full_name: string;
+};
 type ViewerProfile = {
   id: string;
   role: AppRole;
@@ -63,6 +67,8 @@ type DesignQueueMockupSummaryRow = Pick<DesignQueueMockupRow, "id" | "queue_entr
 const URGENT_WORK_TYPE = "ງານດ່ວນ";
 const NORMAL_WORK_TYPE = "ງານປົກກະຕິ";
 const ALL_GRAPHIC_FILTER = "__ALL__";
+const ALL_CREATOR_FILTER = "__ALL__";
+const UNKNOWN_CREATOR_FILTER = "__UNKNOWN__";
 
 const WORK_TYPE_OPTIONS = [
   { value: URGENT_WORK_TYPE, label: URGENT_WORK_TYPE },
@@ -166,6 +172,7 @@ export function DesignQueuePageContent({ statusView = "pending" }: DesignQueuePa
   const today = useMemo(() => new Date(), []);
   const [rows, setRows] = useState<DesignQueueRow[]>([]);
   const [graphicUsers, setGraphicUsers] = useState<GraphicUserRow[]>([]);
+  const [creatorUsers, setCreatorUsers] = useState<CreatorUserRow[]>([]);
   const [mockupRows, setMockupRows] = useState<DesignQueueMockupSummaryRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -192,6 +199,7 @@ export function DesignQueuePageContent({ statusView = "pending" }: DesignQueuePa
   const [workTypeFilter, setWorkTypeFilter] = useState<WorkTypeFilter>("ALL");
   const [shirtCategoryFilter, setShirtCategoryFilter] = useState<ShirtCategoryFilter>("ALL");
   const [designPaymentFilter, setDesignPaymentFilter] = useState<DesignPaymentFilter>("ALL");
+  const [creatorFilterUserId, setCreatorFilterUserId] = useState<string>(ALL_CREATOR_FILTER);
   const [graphicFilterUserId, setGraphicFilterUserId] = useState<string>(ALL_GRAPHIC_FILTER);
   const [dateFromFilter, setDateFromFilter] = useState("");
   const [dateToFilter, setDateToFilter] = useState("");
@@ -256,7 +264,20 @@ export function DesignQueuePageContent({ statusView = "pending" }: DesignQueuePa
       return;
     }
 
-    setRows((queueResult.data ?? []) as DesignQueueRow[]);
+    const queueRows = (queueResult.data ?? []) as DesignQueueRow[];
+    const creatorIds = Array.from(new Set(queueRows.map((row) => row.created_by_user_id).filter((id): id is string => Boolean(id))));
+    let nextCreatorUsers: CreatorUserRow[] = [];
+    if (creatorIds.length > 0) {
+      const creatorResult = await supabase.from("users").select("id,full_name").in("id", creatorIds);
+      if (creatorResult.error) {
+        setErr(creatorResult.error.message);
+      } else {
+        nextCreatorUsers = (creatorResult.data ?? []) as CreatorUserRow[];
+      }
+    }
+
+    setRows(queueRows);
+    setCreatorUsers(nextCreatorUsers);
     setGraphicUsers((graphicResult.data ?? []) as GraphicUserRow[]);
     setMockupRows((mockupResult.data ?? []) as DesignQueueMockupSummaryRow[]);
     setLoading(false);
@@ -327,6 +348,19 @@ export function DesignQueuePageContent({ statusView = "pending" }: DesignQueuePa
     () => (isGraphicViewer && creatorUserId ? graphicUsers.filter((user) => user.id === creatorUserId) : graphicUsers),
     [creatorUserId, graphicUsers, isGraphicViewer]
   );
+  const creatorFilterOptions = useMemo(() => {
+    const nameMap = new Map(creatorUsers.map((user) => [user.id, user.full_name]));
+    const ids = new Set<string>();
+    let hasUnknown = false;
+    for (const row of rows) {
+      if (row.created_by_user_id) ids.add(row.created_by_user_id);
+      else hasUnknown = true;
+    }
+    const options = Array.from(ids)
+      .map((id) => ({ id, label: nameMap.get(id) || id.slice(0, 8) }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+    return { options, hasUnknown };
+  }, [creatorUsers, rows]);
   const activeGraphicFilterUserId = isGraphicViewer && creatorUserId ? creatorUserId : graphicFilterUserId;
 
   const filteredRows = useMemo(() => {
@@ -346,6 +380,8 @@ export function DesignQueuePageContent({ statusView = "pending" }: DesignQueuePa
       if (shirtCategoryFilter !== "ALL" && shirtCategoryFilter !== "UNSPECIFIED" && category !== shirtCategoryFilter) return false;
       if (designPaymentFilter === "UNSPECIFIED" && row.design_payment_type) return false;
       if (designPaymentFilter !== "ALL" && designPaymentFilter !== "UNSPECIFIED" && row.design_payment_type !== designPaymentFilter) return false;
+      if (creatorFilterUserId === UNKNOWN_CREATOR_FILTER && row.created_by_user_id) return false;
+      if (creatorFilterUserId !== ALL_CREATOR_FILTER && creatorFilterUserId !== UNKNOWN_CREATOR_FILTER && row.created_by_user_id !== creatorFilterUserId) return false;
 
       if (!search) return true;
 
@@ -373,7 +409,7 @@ export function DesignQueuePageContent({ statusView = "pending" }: DesignQueuePa
 
       return a.order_no.localeCompare(b.order_no);
     });
-  }, [activeGraphicFilterUserId, dateFromFilter, designPaymentFilter, dateToFilter, graphicNameMap, isCompletedView, monthFilter, query, rows, shirtCategoryFilter, workTypeFilter, yearFilter]);
+  }, [activeGraphicFilterUserId, creatorFilterUserId, dateFromFilter, designPaymentFilter, dateToFilter, graphicNameMap, isCompletedView, monthFilter, query, rows, shirtCategoryFilter, workTypeFilter, yearFilter]);
 
   const summary = useMemo(() => {
     return filteredRows.reduce(
@@ -874,6 +910,21 @@ export function DesignQueuePageContent({ statusView = "pending" }: DesignQueuePa
                   <option value="free">ອອກແບບຟຣີ</option>
                   <option value="deposit">ມັດຈຳເຂົ້າຄິວອອກແບບ</option>
                   <option value="UNSPECIFIED">ຍັງບໍ່ລະບຸ</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="queue-creator-filter" className="mb-1 block text-xs font-black text-slate-500">ແອັດມິນທີ່ສ້າງຄິວ</label>
+                <select
+                  id="queue-creator-filter"
+                  value={creatorFilterUserId}
+                  onChange={(event) => setCreatorFilterUserId(event.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-bold text-slate-900 outline-none focus:border-sky-400"
+                >
+                  <option value={ALL_CREATOR_FILTER}>ທຸກແອັດມິນ</option>
+                  {creatorFilterOptions.options.map((option) => (
+                    <option key={option.id} value={option.id}>{option.label}</option>
+                  ))}
+                  {creatorFilterOptions.hasUnknown ? <option value={UNKNOWN_CREATOR_FILTER}>ບໍ່ຮູ້ຜູ້ສ້າງ</option> : null}
                 </select>
               </div>
               <div>
