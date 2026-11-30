@@ -139,6 +139,64 @@ and, with the local dev server running,
 `node scripts/verify-browser-cod-receipts.mjs /path/to/playwright/test.mjs`.
 Both use isolated fixtures without production writes.
 
+## Payroll closing cancellations
+
+Apply `supabase/migrations/20261201_cancel_payroll_run_employee.sql` after
+`20261015_create_payroll_month_history.sql` through Supabase SQL Editor or the
+database migration runner before using cancellation. Application API keys cannot
+install this migration. Existing payroll loading and editing remain compatible
+before it is applied; cancellation shows the required migration if unavailable.
+
+`/payroll/monthly-close` provides a confirmed, per-employee cancellation action
+in closed months. It appends a revision with the cancellation actor and timestamp,
+retains the employee's original amounts for audit, and excludes that pay from the
+latest payroll report and income/expense totals. Earlier revisions remain intact.
+Other employees retain their frozen pay and original payment date. A fully
+cancelled month stays closed with zero payable totals. The employee is excluded
+from that month's draft so reopening/reclosing cannot silently restore their pay;
+their employee template and other months are unchanged.
+
+Apply `supabase/migrations/20261201_reclose_payroll_on_date.sql` after the
+cancellation migration to enable **ປິດຍອດໃໝ່** on cancelled rows. Both the
+monthly close button and the per-employee reclose button open a payment-date
+dialog before saving. Choose **ວັນທີຊຳລະ**, review the employee count and net
+amount, and confirm. Cancel or Escape leaves the payroll unchanged; pending
+saves disable submission and dismissal, and failures retain the selected date.
+The date starts blank and confirmation stays disabled until a date is chosen;
+the explicit today shortcut uses the Laos calendar date.
+A cancelled employee can be closed again directly, including from a fully
+cancelled month. Their original frozen pay becomes payable again in a new
+revision, on the selected payment date. Other employees keep their amounts,
+status and individual payment dates.
+The month stays closed, and the old cancellation remains available in history.
+
+Payroll reports, payslips, print/PDF, Excel, and income/expense reports use each
+employee's payment date. Historical entries without their own date inherit the
+original run's payment date. New cancellation/reclose revisions preserve that
+date for other employees, so restoring one person does not shift anyone else's
+expenses. Actual closing/reclosing timestamps remain audit records. Normal
+monthly closing keeps using the existing three-argument closing RPC and needs
+no new migration for its payment-date dialog.
+
+Apply `supabase/migrations/20261201_recover_payroll_month.sql` to recover a
+cancelled month that has already been reopened. Cancelled draft rows remain
+visible, and the main close button opens the payment picker even when there
+are zero active employees. The dialog lists eligible cancelled employees to
+restore; all are initially selected only when no employee remains active.
+Selected draft employees are restored and the month is closed atomically on
+the chosen payment date, with a new immutable revision. Unselected inactive
+employees, templates and other months stay unchanged. The RPC checks both
+the reviewed draft and latest revision, and a failed closing rolls back the
+entire recovery. Previously cancelled/reopened records stay excluded from
+expenses until the recovery is explicitly confirmed and saved.
+
+Cancellation uses the existing financial-role/access checks, serializes with
+save/close/reopen, and rejects stale revisions and repeat cancellations. Verify
+with `node --test tests/payroll.test.mjs tests/payroll-history.test.mjs tests/payroll-expenses.test.mjs`,
+`node scripts/verify-payroll-history.mjs /path/to/pglite/dist/index.js`, and
+`node scripts/verify-browser-payroll-monthly-close.mjs /path/to/playwright/test.mjs`.
+SQL and browser checks use isolated/mock data without production writes.
+
 ## Factory import report
 
 `/reports/factory-imports` shows how many orders each employee imported and which

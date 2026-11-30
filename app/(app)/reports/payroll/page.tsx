@@ -116,6 +116,7 @@ export default function PayrollReportPage() {
   const reportHeaders = [
     "ລະຫັດ",
     "ພະນັກງານ",
+    "ວັນທີຊຳລະ",
     "ພະແນກ",
     "ຕຳແໜ່ງ",
     "ເງິນເດືອນ",
@@ -131,6 +132,7 @@ export default function PayrollReportPage() {
   const reportRows = filteredRows.map((employee) => [
     employee.employee_code,
     employee.full_name,
+    employee.payment_date ?? history.data?.run?.payment_date ?? "-",
     employee.department || "-",
     employee.position || "-",
     Number(employee.base_salary).toLocaleString(),
@@ -147,7 +149,7 @@ export default function PayrollReportPage() {
     const output = filteredRows.map((employee) => ({
       month: selectedMonth,
       revision: history.data?.run?.revision,
-      payment_date: history.data?.run?.payment_date,
+      payment_date: employee.payment_date ?? history.data?.run?.payment_date,
       closed_at: history.data?.run?.closed_at,
       closed_by: history.data?.run?.closed_by_name,
       employee_code: employee.employee_code,
@@ -275,7 +277,7 @@ export default function PayrollReportPage() {
       ) : null}
 
       {!loading && !err && <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-100 bg-emerald-50 p-4 text-sm text-emerald-800">
-        {history.data?.run ? <div><p className="font-black">{periodLabel} · ວັນຈ່າຍ {history.data.run.payment_date} · ປິດຍອດໂດຍ {history.data.run.closed_by_name}</p><p className="mt-1">{history.data.period?.status === "draft" ? "ເດືອນນີ້ເປີດແກ້ໄຂຢູ່; ລາຍງານນີ້ແມ່ນສຳເນົາທີ່ປິດຍອດກ່ອນໜ້າ." : "ຂໍ້ມູນຈາກສຳເນົາທີ່ບັນທຶກເມື່ອປິດຍອດ."}</p></div>
+        {history.data?.run ? <div><p className="font-black">{periodLabel} · ວັນຊຳລະຂອງສຳເນົາ {history.data.run.payment_date} · ປິດຍອດໂດຍ {history.data.run.closed_by_name}</p><p className="mt-1">{history.data.period?.status === "draft" ? "ເດືອນນີ້ເປີດແກ້ໄຂຢູ່; ລາຍງານນີ້ແມ່ນສຳເນົາທີ່ປິດຍອດກ່ອນໜ້າ." : "ຂໍ້ມູນຈາກສຳເນົາທີ່ບັນທຶກເມື່ອປິດຍອດ."}</p></div>
         : <p className="font-bold">ເດືອນນີ້ຍັງບໍ່ມີປະຫວັດປິດຍອດເງິນເດືອນ.</p>}
         <Link href={`/payroll/monthly-close?month=${selectedMonth}`} className="font-black underline">ໄປໜ້າປິດຍອດ</Link>
       </div>}
@@ -384,6 +386,7 @@ export default function PayrollReportPage() {
                   <td className="px-5 py-4">
                     <div className="font-black text-slate-900">{employee.full_name}</div>
                     <div className="text-xs font-semibold text-slate-500">{employee.employee_code}</div>
+                    <div className="mt-1 text-xs font-semibold text-slate-500">ວັນທີຊຳລະ {employee.payment_date ?? history.data?.run?.payment_date}</div>
                   </td>
                   <td className="px-5 py-4">
                     <div className="font-semibold text-slate-700">{employee.department || "-"}</div>

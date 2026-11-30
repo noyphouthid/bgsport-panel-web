@@ -10,6 +10,15 @@ export type PayrollMonth = {
   updated_at: string;
 };
 export type PayrollMonthMeta = Pick<PayrollMonth, "month_key" | "status">;
+export type PayrollRunEntry = PayrollBreakdown & {
+  payment_date?: string;
+  cancelled_at?: string;
+  cancelled_by_user_id?: string;
+  cancelled_by_name?: string;
+  reclosed_at?: string;
+  reclosed_by_user_id?: string;
+  reclosed_by_name?: string;
+};
 export type PayrollRun = {
   id: string;
   month_key: string;
@@ -21,7 +30,7 @@ export type PayrollRun = {
   gross_income: number;
   total_deduction: number;
   net_salary: number;
-  entries: PayrollBreakdown[];
+  entries: PayrollRunEntry[];
 };
 export type PayrollRunMeta = Omit<PayrollRun, "entries">;
 export type PayrollHistory = {
@@ -33,6 +42,9 @@ export type PayrollHistory = {
 };
 
 export const payrollHistoryMigration = "20261015_create_payroll_month_history.sql";
+export const payrollCancellationMigration = "20261201_cancel_payroll_run_employee.sql";
+export const payrollRecloseMigration = "20261201_reclose_payroll_on_date.sql";
+export const payrollRecoveryMigration = "20261201_recover_payroll_month.sql";
 
 export function payrollToday(date = new Date()) {
   const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Vientiane", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date);
@@ -40,10 +52,10 @@ export function payrollToday(date = new Date()) {
   return `${get("year")}-${get("month")}-${get("day")}`;
 }
 
-export function payrollHistoryError(error: { message?: string; code?: string } | unknown) {
+export function payrollHistoryError(error: { message?: string; code?: string } | unknown, migration = payrollHistoryMigration) {
   const message = error instanceof Error ? error.message : (error as { message?: string })?.message ?? "ໂຫຼດຂໍ້ມູນເງິນເດືອນບໍ່ສຳເລັດ";
   if (/could not find|does not exist|schema cache/i.test(message)) {
-    return `ກະລຸນາລັນ migration ${payrollHistoryMigration} ໃນ Supabase ກ່ອນໃຊ້ປະຫວັດເງິນເດືອນ`;
+    return `ກະລຸນາລັນ migration ${migration} ໃນ Supabase ກ່ອນໃຊ້ງານ`;
   }
   return message;
 }
@@ -62,8 +74,14 @@ export function payrollHistoryMonthOptions(base: PayrollMonthOption[], periods: 
 }
 
 // Reports use stored totals, even after templates change or an employee is deleted.
-export function payrollRunRows(run: PayrollRun | null): PayrollBreakdown[] {
-  return run?.entries ?? [];
+export function payrollRunRows(run: PayrollRun | null): PayrollRunEntry[] {
+  return run?.entries.filter((employee) => !employee.cancelled_at) ?? [];
+}
+
+export function payrollRecoverableEmployees(history: PayrollHistory | null): PayrollEmployee[] {
+  if (history?.period?.status !== "draft" || !history.run) return [];
+  const cancelledIds = new Set(history.run.entries.filter((employee) => employee.cancelled_at).map((employee) => employee.id));
+  return history.period.draft_employees.filter((employee) => !employee.is_active && cancelledIds.has(employee.id));
 }
 
 export async function loadPayrollHistory(client: Pick<SupabaseClient, "from">, monthKey: string, runId?: string, includeTemplates = false): Promise<PayrollHistory> {

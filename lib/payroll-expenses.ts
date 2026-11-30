@@ -28,13 +28,13 @@ export function buildPayrollExpenseRows(runs: readonly PayrollExpenseRun[]) {
     if (!previous || run.revision > previous.revision) latestByMonth.set(run.month_key, run);
   }
 
-  return [...latestByMonth.values()].flatMap((run) => run.entries.map((employee) => ({
+  return [...latestByMonth.values()].flatMap((run) => run.entries.filter((employee) => !employee.cancelled_at).map((employee) => ({
     id: `payroll-${run.id}-${employee.id}`,
     entryType: "expense" as const,
     source: "payroll" as const,
     // payment_date is a SQL DATE. Local midnight keeps that calendar date when
     // the report formats/filters it, including outside the store's timezone.
-    occurredAt: `${run.payment_date}T00:00:00`,
+    occurredAt: `${employee.payment_date ?? run.payment_date}T00:00:00`,
     category: "ຄ່າພະນັກງານ",
     title: `ເງິນເດືອນ ${employee.full_name}`,
     amount: Number(employee.netSalary),
