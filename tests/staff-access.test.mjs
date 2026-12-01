@@ -28,6 +28,7 @@ const { canViewFactoryDepositOrder, canManageAllFactoryDepositOrders } = loadTs(
 const staffPaths = [
   "/factory-deposit-orders",
   "/factory-deposit-orders/new",
+  "/factory-deposit-orders/assets",
   "/factory-receipts",
   "/factory-receipts/orders",
   "/shipments",
