@@ -212,6 +212,19 @@ Run `node --test tests/factory-import-report.test.mjs tests/user-permissions.tes
 With the local dev server running, use
 `node scripts/verify-browser-factory-imports.mjs /path/to/playwright/index.mjs`.
 
+## Shipped orders report
+
+`/reports/shipped-orders` shows how many orders each employee shipped, which ones,
+and how much they collected. It uses the same records as `/shipments/orders`:
+employees come from `shipment_records.shipped_by` and periods from `shipped_at` in
+local time. An order shipped on several QR labels counts once, for its earliest
+shipment, while money collected on every label is added up. Canceled shipments drop
+out because their records are deleted. Names differing only by spacing or letter
+case are merged. The Excel file has summary and order sheets. Access defaults to
+superadmin, manager and accountant. No database migration is required.
+
+Run `node --test tests/shipped-order-report.test.mjs tests/user-permissions.test.mjs`.
+
 ## Employee page permissions
 
 `/users/permissions` includes the sidebar pages and the static work pages reached

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ClipboardList, Palette, TrendingUp, UserRound, CalendarCheck2, Database, Wallet, Phone, HandCoins, Truck, ReceiptText, History, PackagePlus } from "lucide-react";
+import { ClipboardList, Palette, TrendingUp, UserRound, CalendarCheck2, Database, Wallet, Phone, HandCoins, Truck, ReceiptText, History, PackagePlus, PackageCheck } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { canAccessPath, type AppRole } from "@/lib/access-control";
 import { normalizeUserPermissionSettings, type UserPermissionSettings } from "@/lib/user-permissions";
@@ -103,6 +103,13 @@ const cards = [
     desc: "ສະຫຼຸບວ່າພະນັກງານຄົນໃດນຳເຂົ້າອໍເດີໃດ ແລະ ຈຳນວນເທົ່າໃດ ເພື່ອໃຊ້ຄິດໄລ່ເງິນເດືອນ",
     icon: PackagePlus,
     iconBg: "bg-indigo-100 text-indigo-700",
+  },
+  {
+    href: "/reports/shipped-orders",
+    title: "ລາຍງານການຈັດສົ່ງສິນຄ້າ",
+    desc: "ສະຫຼຸບວ່າພະນັກງານຄົນໃດຈັດສົ່ງອໍເດີໃດ, ຈຳນວນເທົ່າໃດ ແລະ ຮັບເງິນເທົ່າໃດ",
+    icon: PackageCheck,
+    iconBg: "bg-orange-100 text-orange-700",
   },
   {
     href: "/reports/design-phone-status",
