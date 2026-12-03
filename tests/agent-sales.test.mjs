@@ -41,7 +41,7 @@ test("creation periods use Laos midnight, exclusive month ends and year rollover
 });
 
 test("agents can open exactly the requested pages and real edit URL", () => {
-  for (const path of ["/orders","/orders/new","/orders/00000000-0000-4000-8000-000000000001/edit","/order-alerts","/design-queue","/design-queue/completed","/design-queue/assets","/quotations","/quotations/new","/factory-deposit-orders","/factory-deposit-orders/new","/factory-receipts/orders","/shipments","/shipments/notes"]) {
+  for (const path of ["/orders","/orders/new","/orders/00000000-0000-4000-8000-000000000001/edit","/order-alerts","/design-queue","/design-queue/completed","/design-queue/assets","/quotations","/quotations/new","/factory-deposit-orders","/factory-deposit-orders/new","/factory-deposit-orders/assets","/factory-receipts/orders","/shipments","/shipments/notes"]) {
     assert.equal(access.canAccessPath(path, "agent"), true, path);
     assert.equal(access.canAccessPath(`${path}/`, "agent"), true, path);
   }

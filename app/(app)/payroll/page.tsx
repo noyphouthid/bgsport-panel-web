@@ -32,7 +32,7 @@ import {
 } from "@/lib/payroll-demo";
 import { buildPayrollImportPayload, type PayrollCsvRow } from "@/lib/payroll-csv";
 import { PayrollCsvImport } from "./_components/payroll-csv-import";
-import { loadPayrollHistory, payrollHistoryError, payrollHistoryMonthOptions, payrollRunRows, type PayrollHistory } from "@/lib/payroll-history";
+import { loadPayrollHistory, payrollHistoryError, payrollHistoryMonthOptions, payrollRunRows, type PayrollHistory, type PayrollRunEntry } from "@/lib/payroll-history";
 import { usePayrollMonth } from "@/lib/use-payroll-history";
 
 const inputClassName =
@@ -79,7 +79,7 @@ export default function PayrollPage() {
   const [otherDeduction, setOtherDeduction] = useState(0);
   const [isActive, setIsActive] = useState(true);
 
-  const employeeRows = useMemo(() => loadedMonth !== selectedMonth ? [] : history?.period?.status === "closed"
+  const employeeRows: PayrollRunEntry[] = useMemo(() => loadedMonth !== selectedMonth ? [] : history?.period?.status === "closed"
     ? payrollRunRows(history.run) : employees.map(calculatePayroll), [employees, history, loadedMonth, selectedMonth]);
   const filteredEmployees = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
@@ -133,7 +133,7 @@ export default function PayrollPage() {
     month: "2-digit",
     year: "numeric",
     timeZone: "Asia/Vientiane",
-  }).format(monthLocked && history?.run ? new Date(`${history.run.payment_date}T12:00:00+07:00`) : new Date());
+  }).format(monthLocked && history?.run ? new Date(`${selectedEmployee?.payment_date ?? history.run.payment_date}T12:00:00+07:00`) : new Date());
 
   const previewRows = useMemo(() => {
     if (!selectedEmployee) return [];
@@ -332,6 +332,7 @@ export default function PayrollPage() {
       "ເດືອນ": selectedMonthMeta.label,
       "ລະຫັດ": employee.employee_code,
       "ຊື່ພະນັກງານ": employee.full_name,
+      "ວັນທີຊຳລະ": monthLocked ? employee.payment_date ?? history?.run?.payment_date : "",
       "ເງິນເດືອນ (₭)": Number(employee.base_salary),
       "OT/ຊົ່ວໂມງ (₭)": Number(employee.overtime_rate),
       "ຊົ່ວໂມງ OT": Number(employee.overtime_hours),

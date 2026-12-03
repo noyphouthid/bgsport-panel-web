@@ -73,7 +73,7 @@ try {
   await report.getByText("250,000", { exact: true }).first().waitFor();
   assert.equal(await report.getByRole("combobox").count(), 0, "Other agents cannot be selected");
   assert.equal(await report.getByRole("link", { name: order.order_code }).count(), 1);
-  const allowed = new Set(["/orders","/order-alerts","/design-queue","/design-queue/assets","/quotations","/factory-deposit-orders","/factory-receipts/orders","/shipments","/shipments/notes"]);
+  const allowed = new Set(["/orders","/order-alerts","/design-queue","/design-queue/assets","/quotations","/factory-deposit-orders","/factory-deposit-orders/assets","/factory-receipts/orders","/shipments","/shipments/notes"]);
   for (const href of await page.locator(".app-sidebar a[href]").evaluateAll(links => links.map(link => link.getAttribute("href")))) assert.ok(allowed.has(href), `Unexpected agent sidebar link ${href}`);
   await page.screenshot({ path: "/private/tmp/bgsport-sales-agent-desktop.png", fullPage: true });
   await page.setViewportSize({ width: 375, height: 900 });

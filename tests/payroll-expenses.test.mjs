@@ -75,6 +75,28 @@ test("employee expenses preserve the stored sum, including fractional, zero and 
   assert.equal(rows.reduce((sum, row) => sum + row.amount, 0), 4083674.25);
 });
 
+test("the latest cancellation revision excludes cancelled pay without reviving old revisions", () => {
+  const cancelled = { ...employee, cancelled_at: "2026-12-01T05:00:00Z", cancelled_by_name: "Manager" };
+  const second = { ...employee, id: "employee-2", netSalary: 1000000 };
+  const latest = run({ id: "run-oct-2", revision: 2, entries: [cancelled, second] });
+  const rows = buildPayrollExpenseRows([run(), latest]);
+  assert.deepEqual(rows.map(row => row.amount), [1000000]);
+  assert.match(rows[0].id, /employee-2$/);
+  const allCancelled = run({ id: "run-oct-3", revision: 3, entries: [cancelled, { ...second, cancelled_at: cancelled.cancelled_at }] });
+  assert.deepEqual(buildPayrollExpenseRows([latest, run(), allCancelled]), []);
+  assert.equal(buildPayrollExpenseRows([run()])[0].amount, employee.netSalary, "Earlier snapshots remain readable");
+});
+
+test("reclosing one employee on a selected payment date preserves all other employees' expense dates", () => {
+  const restored = { ...employee, payment_date: "2026-12-05", reclosed_at: "2026-12-01T05:00:00Z" };
+  const unchanged = { ...employee, id: "employee-2", payment_date: "2026-11-02", netSalary: 1000000 };
+  const latest = run({ id: "restored", revision: 3, payment_date: "2026-12-05", entries: [restored, unchanged] });
+  const rows = buildPayrollExpenseRows([run(), latest]);
+  assert.deepEqual(inRange(rows, "2026-11-02", "2026-11-02").map(row => row.amount), [1000000]);
+  assert.deepEqual(inRange(rows, "2026-12-05", "2026-12-05").map(row => row.amount), [employee.netSalary]);
+  assert.equal(rows.reduce((sum, row) => sum + row.amount, 0), 5083774.5);
+});
+
 function mockClient(runs, failureAt) {
   const pages = [];
   const client = { from(table) {

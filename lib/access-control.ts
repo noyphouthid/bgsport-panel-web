@@ -21,6 +21,7 @@ const ROLE_LOCKED_PATHS = [
 const STAFF_ALLOWED_PATHS = new Set([
   "/factory-deposit-orders",
   "/factory-deposit-orders/new",
+  "/factory-deposit-orders/assets",
   // Print-only: staff download, print and confirm printing of agent deposits.
   "/factory-deposit-orders/agents",
   "/inventory-qr",
@@ -41,6 +42,7 @@ const AGENT_ALLOWED_PATHS = new Set([
   "/design-queue/completed", "/design-queue/assets",
   "/quotations", "/quotations/new", "/factory-deposit-orders",
   "/factory-deposit-orders/new",
+  "/factory-deposit-orders/assets",
   "/factory-receipts/orders", "/shipments", "/shipments/notes",
 ]);
 

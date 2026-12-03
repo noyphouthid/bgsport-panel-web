@@ -10,6 +10,7 @@ import { supabase } from "@/lib/supabase";
 import type { AppRole } from "@/lib/access-control";
 import { canAccessPath } from "@/lib/access-control";
 import { GRAPHIC_ASSIGNABLE_ROLES } from "@/lib/role-groups";
+import { buildOrderWorkCategoryFilterOptions, getOrderWorkCategoryLabel, normalizeOrderWorkCategory, UNSPECIFIED_WORK_CATEGORY } from "@/lib/order-work-category";
 import { buildYearOptions, type MonthFilter } from "../../reports/_lib";
 import { canEditWithPermissions, normalizeUserPermissionSettings, type UserPermissionSettings } from "@/lib/user-permissions";
 import {
@@ -28,6 +29,7 @@ type DesignQueueRow = {
   queue_number: string;
   order_no: string;
   type_code: string;
+  work_category: string | null;
   customer_phone: string;
   style_name: string;
   notes: string;
@@ -123,6 +125,7 @@ export default function DesignQueueAssetsPage() {
   const [rows, setRows] = useState<DesignQueueRow[]>([]);
   const [mockups, setMockups] = useState<DesignQueueMockupRow[]>([]);
   const [graphics, setGraphics] = useState<GraphicUserRow[]>([]);
+  const [workCategories, setWorkCategories] = useState<Array<{ code: string; label: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
   const [viewerRole, setViewerRole] = useState<AppRole | null>(null);
@@ -134,6 +137,7 @@ export default function DesignQueueAssetsPage() {
   const [yearFilter, setYearFilter] = useState(today.getFullYear());
   const [workTypeFilter, setWorkTypeFilter] = useState<WorkTypeFilter>("ALL");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("ALL");
+  const [workCategoryFilter, setWorkCategoryFilter] = useState("ALL");
   const [graphicFilter, setGraphicFilter] = useState<string>(ALL_GRAPHIC_FILTER);
   const [queueDateFrom, setQueueDateFrom] = useState("");
   const [queueDateTo, setQueueDateTo] = useState("");
@@ -150,6 +154,8 @@ export default function DesignQueueAssetsPage() {
   const load = async () => {
     setLoading(true);
     setErr(null);
+    setRows([]);
+    setMockups([]);
 
     const { data: sessionData } = await supabase.auth.getSession();
     const authUserId = sessionData.session?.user.id;
@@ -176,7 +182,7 @@ export default function DesignQueueAssetsPage() {
 
     let queueQuery = supabase
       .from("design_queue_entries")
-      .select("id,queue_date,queue_number,order_no,type_code,customer_phone,style_name,notes,is_designed,designed_at,graphic_user_id,updated_at")
+      .select("id,queue_date,queue_number,order_no,type_code,work_category,customer_phone,style_name,notes,is_designed,designed_at,graphic_user_id,updated_at")
       .eq("is_designed", true)
       .order("queue_date", { ascending: false })
       .order("updated_at", { ascending: false });
@@ -185,7 +191,7 @@ export default function DesignQueueAssetsPage() {
       queueQuery = queueQuery.eq("graphic_user_id", profile.id);
     }
 
-    const [{ data: queueData, error: queueError }, { data: mockupData, error: mockupError }, { data: graphicData, error: graphicError }] =
+    const [{ data: queueData, error: queueError }, { data: mockupData, error: mockupError }, { data: graphicData, error: graphicError }, { data: categoryData, error: categoryError }] =
       await Promise.all([
         queueQuery,
         supabase
@@ -193,6 +199,7 @@ export default function DesignQueueAssetsPage() {
           .select("id,queue_entry_id,file_name,file_path,file_url,mime_type,width,height,file_size_bytes,uploaded_by_user_id,uploaded_at,updated_at")
           .order("uploaded_at", { ascending: false }),
         supabase.from("users").select("id,full_name").eq("is_active", true).in("role", GRAPHIC_ASSIGNABLE_ROLES).order("full_name", { ascending: true }),
+        supabase.from("internal_work_categories").select("code,label").order("sort_order").order("code"),
       ]);
 
     if (queueError) {
@@ -216,6 +223,13 @@ export default function DesignQueueAssetsPage() {
       return;
     }
 
+    if (categoryError) {
+      setErr(categoryError.message);
+      setLoading(false);
+      return;
+    }
+
+    setWorkCategories(categoryData ?? []);
     setRows((queueData ?? []) as DesignQueueRow[]);
     setMockups((mockupData ?? []) as DesignQueueMockupRow[]);
     setGraphics((graphicData ?? []) as GraphicUserRow[]);
@@ -229,6 +243,7 @@ export default function DesignQueueAssetsPage() {
   const queueById = useMemo(() => new Map(rows.map((row) => [row.id, row])), [rows]);
   const graphicNameMap = useMemo(() => new Map(graphics.map((user) => [user.id, user.full_name])), [graphics]);
   const typeOptions = useMemo(() => ["ALL", ...Array.from(new Set(rows.map((row) => row.type_code).filter(Boolean))).sort()] as TypeFilter[], [rows]);
+  const workCategoryOptions = useMemo(() => buildOrderWorkCategoryFilterOptions(rows, workCategories), [rows, workCategories]);
 
   const galleryRows = useMemo(() => {
     const search = query.trim().toLowerCase();
@@ -256,6 +271,8 @@ export default function DesignQueueAssetsPage() {
         if (workTypeFilter === "URGENT" && !isUrgentWorkType(item.queue.style_name)) return false;
         if (workTypeFilter === "NORMAL" && isUrgentWorkType(item.queue.style_name)) return false;
         if (typeFilter !== "ALL" && item.queue.type_code !== typeFilter) return false;
+        const category = normalizeOrderWorkCategory(item.queue.work_category) || UNSPECIFIED_WORK_CATEGORY;
+        if (workCategoryFilter !== "ALL" && category !== workCategoryFilter) return false;
         if (activeGraphicFilter !== ALL_GRAPHIC_FILTER && item.queue.graphic_user_id !== activeGraphicFilter) return false;
         if (queueDateFrom && item.queue.queue_date < queueDateFrom) return false;
         if (queueDateTo && item.queue.queue_date > queueDateTo) return false;
@@ -271,6 +288,7 @@ export default function DesignQueueAssetsPage() {
           item.queue.queue_number,
           item.queue.order_no,
           item.queue.type_code,
+          getOrderWorkCategoryLabel(item.queue.work_category, workCategoryOptions),
           item.queue.customer_phone,
           item.queue.style_name,
           item.queue.notes,
@@ -298,6 +316,8 @@ export default function DesignQueueAssetsPage() {
     uploadedTo,
     viewerUserId,
     workTypeFilter,
+    workCategoryFilter,
+    workCategoryOptions,
     yearFilter,
   ]);
 
@@ -313,6 +333,7 @@ export default function DesignQueueAssetsPage() {
   }, [galleryRows]);
 
   const exportExcel = async () => {
+    if (loading || err) return;
     if (galleryRows.length === 0) {
       toast.error("ບໍ່ມີຮູບສຳລັບ export");
       return;
@@ -326,6 +347,8 @@ export default function DesignQueueAssetsPage() {
         order_code: buildDesignQueueOrderCode(item.queue),
         order_no: item.queue.order_no,
         type_code: item.queue.type_code,
+        work_category: item.queue.work_category || "",
+        work_category_label: getOrderWorkCategoryLabel(item.queue.work_category, workCategoryOptions),
         graphic_name: item.graphicName,
         customer_phone: item.queue.customer_phone,
         work_type: item.queue.style_name,
@@ -351,7 +374,7 @@ export default function DesignQueueAssetsPage() {
   };
 
   const exportImages = async () => {
-    if (exportingImages) return;
+    if (exportingImages || loading || err) return;
 
     if (galleryRows.length === 0) {
       toast.error("ບໍ່ມີຮູບສຳລັບ export");
@@ -410,7 +433,7 @@ export default function DesignQueueAssetsPage() {
           <button
             type="button"
             onClick={() => void exportImages()}
-            disabled={loading || exportingImages || galleryRows.length === 0}
+            disabled={loading || Boolean(err) || exportingImages || galleryRows.length === 0}
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-50"
           >
             {exportingImages ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
@@ -419,7 +442,7 @@ export default function DesignQueueAssetsPage() {
           <button
             type="button"
             onClick={() => void exportExcel()}
-            disabled={exportingExcel || galleryRows.length === 0}
+            disabled={loading || Boolean(err) || exportingExcel || galleryRows.length === 0}
             className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-black text-emerald-700 shadow-sm transition hover:bg-emerald-100 disabled:opacity-50"
           >
             {exportingExcel ? <Loader2 size={16} className="animate-spin" /> : <FileSpreadsheet size={16} />}
@@ -476,7 +499,7 @@ export default function DesignQueueAssetsPage() {
       </div>
 
       <div className="rounded-3xl border border-slate-100 bg-white p-5 shadow-sm">
-        <div className="grid grid-cols-1 gap-3 xl:grid-cols-6">
+        <div className="grid grid-cols-1 gap-3 xl:grid-cols-7">
           <input
             type="text"
             value={query}
@@ -509,6 +532,18 @@ export default function DesignQueueAssetsPage() {
             ))}
           </select>
           <select
+            aria-label="ປະເພດງານ"
+            value={workCategoryFilter}
+            onChange={(event) => setWorkCategoryFilter(event.target.value)}
+            disabled={loading || exportingImages || exportingExcel}
+            className="min-w-0 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-bold text-slate-900 outline-none focus:border-sky-400 disabled:opacity-50"
+          >
+            <option value="ALL">ທຸກປະເພດງານ</option>
+            {workCategoryOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            <option value={UNSPECIFIED_WORK_CATEGORY}>ຍັງບໍ່ລະບຸປະເພດງານ</option>
+          </select>
+          <select
+            aria-label="TYPE"
             value={typeFilter}
             onChange={(event) => setTypeFilter(event.target.value)}
             className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-bold text-slate-900 outline-none focus:border-sky-400"
@@ -627,6 +662,10 @@ export default function DesignQueueAssetsPage() {
                   <span className={`inline-flex rounded-full px-3 py-1 text-xs font-black ${getWorkTypeBadgeClass(item.queue.style_name)}`}>
                     {item.queue.style_name || "-"}
                   </span>
+                </div>
+
+                <div className="rounded-2xl bg-sky-50 px-3 py-2 text-sm font-bold text-sky-700">
+                  {getOrderWorkCategoryLabel(item.queue.work_category, workCategoryOptions)}
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 text-sm">

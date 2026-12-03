@@ -19,7 +19,7 @@ import { supabase } from "@/lib/supabase";
 import { getOrderWorkCategoryLabel, normalizeOrderWorkCategory, type OrderWorkCategory } from "@/lib/order-work-category";
 import { confirmOrderWorkCategory } from "@/lib/order-work-category-dialog";
 import { sortProductionPlayerRowsBySize } from "@/lib/production-player-rows";
-import type { AppRole } from "@/lib/access-control";
+import { canAccessPath, type AppRole } from "@/lib/access-control";
 import {
   canApproveFactoryDepositOrder,
   canConvertFactoryDepositOrder,
@@ -42,6 +42,7 @@ import { getDepositSubmitBlocker, mapLegacyCollarType, parsePantsProductionItems
 import { downloadSheetsAsPdf, waitForSheetAssets } from "@/lib/production-sheet-export";
 import { canEditWithPermissions, normalizeUserPermissionSettings, type UserPermissionSettings } from "@/lib/user-permissions";
 import { describeDepositFieldChange, parseDepositFieldChanges } from "@/lib/deposit-change-log";
+import { CANCEL_DEPOSIT_PRINT_RPC, cancelDepositPrintError } from "@/lib/deposit-print-status";
 import { ProductionSheetA4, type ProductionSheetA4Props } from "./production-sheet-a4";
 import { RowActionMenu, type RowActionMenuItem } from "./row-action-menu";
 
@@ -128,6 +129,7 @@ const HISTORY_ACTION_LABELS: Record<string, string> = {
   cancel_convert_to_order: "ຍົກເລີກການບັນທຶກອໍເດີ",
   return_to_draft: "ສົ່ງກັບໃຫ້ແກ້ໄຂ",
   agent_withdraw: "ຕົວແທນຖອນຄືນມາແກ້ໄຂ",
+  cancel_print: "ຍົກເລີກການພິມ",
   cancel: "ຍົກເລີກ",
   delete: "ລົບ",
 };
@@ -966,6 +968,44 @@ export function DepositOrdersWorkspace({ scope }: { scope: DepositWorkspaceScope
     }
   };
 
+  const handleCancelPrinted = async (row: DepositRow) => {
+    if (bulkBusy || sheetJob || workingId || !printTrackingReady) return;
+    if (!canViewFactoryDepositOrder(row, viewerRole, viewerUserId)) return;
+    const previous = printStatuses.get(row.id);
+    if (!previous) return;
+    const result = await Swal.fire({
+      icon: "warning",
+      title: "ຍົກເລີກການພິມ?",
+      text: `${getRowLabel(row)}: ສະຖານະການພິມຈະກັບເປັນ ຍັງບໍ່ທັນພິມ`,
+      showCancelButton: true,
+      confirmButtonText: "ຢືນຢັນຍົກເລີກການພິມ",
+      cancelButtonText: "ກັບຄືນ",
+      confirmButtonColor: "#e11d48",
+      reverseButtons: true,
+    });
+    if (!result.isConfirmed) return;
+    setWorkingId(row.id);
+    setBulkProgress("ກຳລັງຍົກເລີກການພິມ...");
+    try {
+      const { data, error } = await supabase.rpc(CANCEL_DEPOSIT_PRINT_RPC, {
+        p_deposit_id: row.id,
+        p_expected_status: previous.status,
+        p_expected_printed_at: previous.printed_at,
+        p_expected_confirmed_at: previous.confirmed_at,
+      });
+      if (error) throw new Error(cancelDepositPrintError(error));
+      await loadPrintStatuses();
+      if (data === true) toast.success("ຍົກເລີກການພິມສຳເລັດ");
+      else toast("ໃບມັດຈຳນີ້ຢູ່ໃນສະຖານະຍັງບໍ່ທັນພິມແລ້ວ");
+    } catch (error) {
+      toast.error(getErrorMessage(error, "ຍົກເລີກການພິມບໍ່ສຳເລັດ"));
+      await loadPrintStatuses();
+    } finally {
+      setWorkingId(null);
+      setBulkProgress(null);
+    }
+  };
+
   const handleBulkSubmit = async () => {
     setBulkProgress("ກຳລັງກວດຂໍ້ມູນ...");
     try {
@@ -1607,6 +1647,9 @@ export function DepositOrdersWorkspace({ scope }: { scope: DepositWorkspaceScope
         href: `/factory-deposit-orders/new?id=${row.id}`,
       },
       { key: "history", label: "ປະຫວັດການດຳເນີນການ", icon: <History size={14} />, onSelect: () => void handleOpenHistory(row) },
+      ...(printTrackingReady && printStatuses.has(row.id)
+        ? [{ key: "cancel-print", label: "ຍົກເລີກການພິມ", icon: <Undo2 size={14} />, danger: true, separatorBefore: true, disabled: busy || bulkBusy || !!sheetJob, onSelect: () => void handleCancelPrinted(row) }]
+        : []),
       ...(canAgentWithdrawFactoryDepositOrder(viewerRole, row)
         ? [{ key: "withdraw", label: "ຖອນຄືນມາແກ້ໄຂ", icon: <RotateCcw size={14} />, separatorBefore: true, disabled: busy, onSelect: () => void handleAgentWithdraw(row) }]
         : []),
@@ -1639,7 +1682,12 @@ export function DepositOrdersWorkspace({ scope }: { scope: DepositWorkspaceScope
                 : "ລວມໃບມັດຈຳຂອງແອັດມິນທຸກຄົນ ແລະ ອະນຸມັດ ຫຼື ບັນທຶກເປັນອໍເດີໄດ້ຈາກໜ້ານີ້. ໃບຂອງຕົວແທນຢູ່ໜ້າ \"ໃບມັດຈຳຈາກຕົວແທນ\""}
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {scope === "internal" && viewerRole && canAccessPath("/factory-deposit-orders/assets", viewerRole, viewerPermissions) ? (
+            <Link href="/factory-deposit-orders/assets" className="inline-flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-2 text-sm font-bold text-sky-700 transition hover:bg-sky-100">
+              <FileImage size={16} />Export ຮູບ
+            </Link>
+          ) : null}
           <button onClick={load} disabled={loading} className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50">
             <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
             ໂຫຼດໃໝ່

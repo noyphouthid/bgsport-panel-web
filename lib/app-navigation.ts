@@ -50,6 +50,7 @@ export const APP_NAVIGATION: NavItem[] = [
     icon: "Globe",
     items: [
       { type: "link", href: "/design-queue/assets", label: "ຄັງຮູບເສື້ອ", icon: "Images" },
+      { type: "link", href: "/factory-deposit-orders/assets", label: "Export ຮູບໃບມັດຈຳ", icon: "Images" },
       { type: "link", href: "/shirt-catalog", label: "ເຜີຍແຜ່ແບບເສື້ອ", icon: "Images" },
       { type: "link", href: "/shirt-catalog/reviews", label: "ລີວິວສິນຄ້າຈິງ", icon: "Images" },
       { type: "link", href: "/shirt-catalog/fabrics", label: "ລາຍການຜ້າໜ້າຮ້ານ", icon: "Images" },
