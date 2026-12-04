@@ -132,6 +132,15 @@ function formatDisplayDate(dateValue: string) {
   return `${day}/${month}/${year}`;
 }
 
+// Contacts are free text: a phone number, or a Facebook/WhatsApp name.
+// Numbers match on their last 8 digits so "020 5555 1234" and "+856 20 55551234" agree.
+function contactMatchKey(value: string) {
+  const digits = value.replace(/\D/g, "");
+  if (digits.length >= 8) return `tel:${digits.slice(-8)}`;
+  const text = value.toLowerCase().replace(/\s+/g, "");
+  return text.length >= 3 && digits.length < 3 ? `txt:${text}` : "";
+}
+
 function getTypeBadgeClass(typeCode: string) {
   if (typeCode.startsWith("PK") || typeCode.startsWith("MK")) {
     return "bg-violet-100 text-violet-800 border border-violet-200";
@@ -361,6 +370,22 @@ export function DesignQueuePageContent({ statusView = "pending" }: DesignQueuePa
       .sort((a, b) => a.label.localeCompare(b.label));
     return { options, hasUnknown };
   }, [creatorUsers, rows]);
+  const queueEntriesByContact = useMemo(() => {
+    const nameMap = new Map(creatorUsers.map((user) => [user.id, user.full_name]));
+    const map = new Map<string, { row: DesignQueueRow; creatorName: string }[]>();
+    for (const row of rows) {
+      const key = contactMatchKey(row.customer_phone || "");
+      if (!key) continue;
+      const creatorName = row.created_by_user_id ? nameMap.get(row.created_by_user_id) || "ບໍ່ຮູ້ຊື່" : "ບໍ່ຮູ້ຊື່";
+      map.set(key, [...(map.get(key) ?? []), { row, creatorName }]);
+    }
+    return map;
+  }, [creatorUsers, rows]);
+  const previousContactEntries = useMemo(() => {
+    const key = contactMatchKey(customerPhone);
+    if (!key) return [];
+    return (queueEntriesByContact.get(key) ?? []).filter(({ row }) => row.id !== editingRowId);
+  }, [customerPhone, editingRowId, queueEntriesByContact]);
   const activeGraphicFilterUserId = isGraphicViewer && creatorUserId ? creatorUserId : graphicFilterUserId;
 
   const filteredRows = useMemo(() => {
@@ -738,6 +763,19 @@ export function DesignQueuePageContent({ statusView = "pending" }: DesignQueuePa
                 disabled={!canEditQueue}
                 className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-bold text-slate-900 outline-none focus:border-sky-400"
               />
+              {previousContactEntries.length > 0 ? (
+                <div role="status" className="mt-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                  <div className="font-black">ເບີນີ້ເຄີຍເຂົ້າຄິວອອກແບບແລ້ວ {previousContactEntries.length} ຄັ້ງ</div>
+                  <ul className="mt-1 max-h-32 space-y-1 overflow-y-auto">
+                    {previousContactEntries.map(({ row, creatorName }) => (
+                      <li key={row.id} className="font-bold">
+                        {row.type_code}-{row.order_no} · {row.customer_name || "-"} · ແອັດມິນ: {creatorName} · {formatDisplayDate(row.queue_date)}
+                        <span className={row.is_designed ? " text-emerald-700" : " text-sky-700"}> ({row.is_designed ? "ອອກແບບແລ້ວ" : "ລໍຖ້າອອກແບບ"})</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
             </div>
 
             <div>
