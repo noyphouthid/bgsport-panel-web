@@ -156,7 +156,7 @@ type BulkSkip = {
   reason: string;
 };
 
-type ListFilter = FactoryDepositOrderStatus | "all" | "print:printed" | "print:done" | "print:pending";
+type ListFilter = FactoryDepositOrderStatus | "all" | "print:done" | "print:pending";
 
 // A deposit with no row has not been printed yet.
 type PrintStatusRow = {
@@ -702,8 +702,8 @@ export function DepositOrdersWorkspace({ scope }: { scope: DepositWorkspaceScope
       }
       if (statusFilter.startsWith("print:")) {
         const printStatus = printStatuses.get(row.id)?.status;
-        if (statusFilter === "print:pending" && printStatus) return false;
-        if (statusFilter === "print:printed" && printStatus !== "printed") return false;
+        // Only a confirmed print counts as printed; opening the print dialog does not.
+        if (statusFilter === "print:pending" && printStatus === "confirmed") return false;
         if (statusFilter === "print:done" && printStatus !== "confirmed") return false;
       } else if (statusFilter !== "all" && row.status !== statusFilter) {
         return false;
@@ -1647,7 +1647,7 @@ export function DepositOrdersWorkspace({ scope }: { scope: DepositWorkspaceScope
         href: `/factory-deposit-orders/new?id=${row.id}`,
       },
       { key: "history", label: "ປະຫວັດການດຳເນີນການ", icon: <History size={14} />, onSelect: () => void handleOpenHistory(row) },
-      ...(printTrackingReady && printStatuses.has(row.id)
+      ...(printTrackingReady && printStatuses.get(row.id)?.status === "confirmed"
         ? [{ key: "cancel-print", label: "ຍົກເລີກການພິມ", icon: <Undo2 size={14} />, danger: true, separatorBefore: true, disabled: busy || bulkBusy || !!sheetJob, onSelect: () => void handleCancelPrinted(row) }]
         : []),
       ...(canAgentWithdrawFactoryDepositOrder(viewerRole, row)
@@ -1741,7 +1741,6 @@ export function DepositOrdersWorkspace({ scope }: { scope: DepositWorkspaceScope
             </optgroup>
             <optgroup label="ສະຖານະການພິມ">
               <option value="print:pending" disabled={!printTrackingReady}>ຍັງບໍ່ທັນພິມ</option>
-              <option value="print:printed" disabled={!printTrackingReady}>ພິມ</option>
               <option value="print:done" disabled={!printTrackingReady}>ຢືນຢັນພິມສຳເລັດ</option>
             </optgroup>
           </select>
@@ -1880,17 +1879,7 @@ export function DepositOrdersWorkspace({ scope }: { scope: DepositWorkspaceScope
                             </span>
                           );
                         }
-                        return printStatus?.status === "printed" ? (
-                          <span
-                            title={stampTitle(printStatus.printed_by_user_id, printStatus.printed_at)}
-                            className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-sky-200 bg-sky-100 px-3 py-1 text-xs font-black text-sky-700"
-                          >
-                            <Printer size={12} />
-                            ພິມ
-                          </span>
-                        ) : (
-                          <span className="whitespace-nowrap rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-xs font-black text-slate-500">ຍັງບໍ່ທັນພິມ</span>
-                        );
+                        return <span className="whitespace-nowrap rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-xs font-black text-slate-500">ຍັງບໍ່ທັນພິມ</span>;
                       })()}
                     </td>
                     <td className="p-3">
