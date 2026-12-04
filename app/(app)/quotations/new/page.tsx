@@ -616,7 +616,7 @@ export default function NewQuotationPage() {
             </div>}
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div><FieldLabel>ລະຫັດອໍເດີ</FieldLabel><input type="text" inputMode="text" value={orderCode} onChange={(e) => setOrderCode(e.target.value)} placeholder="ຕົວຢ່າງ RK26-9124+2 ຫຼື RK26-9124+A" className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-bold" /></div>
-              <WorkCategoryField value={workCategory} options={documentOptions.workCategories} currentLabel={workCategoryLabel} onChange={value => { setWorkCategory(value); setWorkCategoryLabel(documentOptions.workCategories.find(row => row.code === value)?.label || ""); }} disabled={Boolean(designQueueEntryId && workCategory)} />
+              <WorkCategoryField value={workCategory} options={documentOptions.workCategories} currentLabel={workCategoryLabel} onChange={value => { setWorkCategory(value); setWorkCategoryLabel(documentOptions.workCategories.find(row => row.code === value)?.label || ""); }} />
               <div><label htmlFor="quote-customer-name" className="mb-1.5 block text-xs font-bold text-slate-600">ຊື່ລູກຄ້າ</label><input id="quote-customer-name" value={customerName} onChange={(e) => setCustomerName(e.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold" /></div>
               <div><label htmlFor="quote-customer-phone" className="mb-1.5 block text-xs font-bold text-slate-600">ເບີໂທ</label><input id="quote-customer-phone" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold" /></div>
              
