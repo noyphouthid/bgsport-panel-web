@@ -1,4 +1,3 @@
-export const AGENT_COMMISSION_RATE_LAK = 2500;
 export const AGENT_SALES_MIGRATION = "20261109_add_sales_agents.sql";
 
 export type AgentSalesOrder = {
@@ -52,4 +51,49 @@ export function agentSalesError(message: string) {
   return /agent_user_id|agent_commission_rate_lak|source_deposit_order_id/.test(message)
     ? `ກະລຸນາລັນ ${AGENT_SALES_MIGRATION} ໃນ Supabase SQL Editor`
     : message;
+}
+
+export const AGENT_PAYOUT_MIGRATION = "20261206_agent_commission_payouts.sql";
+export const AGENT_RATE_MIGRATION = "20261206_agent_commission_rates.sql";
+export const MAX_AGENT_COMMISSION_RATE_LAK = 100_000_000;
+export const AGENT_PAYOUT_ROLES = ["superadmin", "accountant"] as const;
+
+// Unsettled commission for one agent, from agent_commission_balances().
+export type AgentCommissionBalance = {
+  agent_user_id: string;
+  ready_lak: number;
+  ready_orders: number;
+  ready_shirts: number;
+  waiting_lak: number;
+  waiting_orders: number;
+};
+
+export type AgentCommissionPayout = {
+  id: string;
+  agent_user_id: string;
+  amount_lak: number;
+  order_count: number;
+  paid_shirts: number;
+  min_payout_lak: number;
+  note: string | null;
+  created_by_user_id: string;
+  created_at: string;
+};
+
+// Where an order stands for payout: settled, ready to settle, or waiting for the deposit scan.
+export type AgentOrderPayoutState = "settled" | "ready" | "waiting";
+
+export function agentPayoutError(message: string) {
+  if (/default_rate_lak|agent_commission_rate/.test(message) && /does not exist|schema cache|could not find/i.test(message)) {
+    return `ກະລຸນາລັນ ${AGENT_RATE_MIGRATION} ໃນ Supabase SQL Editor`;
+  }
+  if (/agent_commission/.test(message) && /does not exist|schema cache|could not find/i.test(message)) {
+    return `ກະລຸນາລັນ ${AGENT_PAYOUT_MIGRATION} ໃນ Supabase SQL Editor`;
+  }
+  if (message.includes("below_minimum")) return "ຍອດຄ່າຄອມທີ່ພ້ອມຕັດຍັງບໍ່ເຖິງຍອດຂັ້ນຕ່ຳ";
+  if (message.includes("nothing_to_settle")) return "ບໍ່ມີອໍເດີທີ່ພ້ອມຕັດຍອດ";
+  if (message.includes("payout_forbidden")) return "ບໍ່ມີສິດຕັດຍອດຄ່າຄອມ";
+  if (message.includes("invalid_agent")) return "ບໍ່ພົບຕົວແທນ";
+  if (message.includes("invalid_rate")) return "ຄ່າຄອມຕໍ່ຜືນບໍ່ຖືກຕ້ອງ";
+  return message;
 }
