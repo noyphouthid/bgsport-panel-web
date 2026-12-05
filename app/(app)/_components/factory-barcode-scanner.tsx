@@ -141,7 +141,7 @@ export function FactoryBarcodeScanner({ onDetected, disabled = false, children }
         </button>
       </div>
       <p className="text-sm font-medium leading-relaxed text-slate-500">
-        ກົດເປີດກ້ອງ ແລະ ອະນຸຍາດໃຫ້ໃຊ້ກ້ອງ. ຫັນກ້ອງຫຼັງໄປຫາ Barcode ແບບເສັ້ນ ທີ່ເລືອກໄວ້ລຸ່ມນີ້:
+        ກົດເປີດກ້ອງ ແລະ ອະນຸຍາດໃຫ້ໃຊ້ກ້ອງ. ຫັນກ້ອງຫຼັງໄປຫາ QR ຫຼື Barcode ແບບເສັ້ນ ທີ່ເລືອກໄວ້ລຸ່ມນີ້ (ໃບໂຮງງານ ສະແກນ QR ໄດ້ງ່າຍກວ່າ):
       </p>
       {children}
       {scanning ? (
@@ -159,7 +159,7 @@ export function FactoryBarcodeScanner({ onDetected, disabled = false, children }
             </div>
           )}
           <div className="absolute inset-x-0 bottom-0 bg-slate-950/80 px-3 py-3 text-center text-xs font-bold text-white">
-            ຈັດ Barcode ໃຫ້ຢູ່ແນວນອນ ແລະ ເຫັນຄົບທຸກເສັ້ນ • ສະແກນໄດ້ຕໍ່ເນື່ອງ
+            ຈັດ QR ຫຼື Barcode ໃຫ້ເຫັນຄົບ • ສະແກນໄດ້ຕໍ່ເນື່ອງ
           </div>
         </div>
       ) : null}
