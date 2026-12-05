@@ -32,10 +32,24 @@ export function describeReceiptBarcodeSources(sources: ReceiptBarcodeSource[]) {
   return normalizeReceiptBarcodeSources(sources).map((source) => SOURCE_LABELS[source]).join(" ຫຼື ");
 }
 
+// The QR beside the factory barcode links to the order's status page, e.g.
+// https://admin.lifefootball.la/api/public/customer-orders/26-369084/status
+const FACTORY_QR_URL_PATTERN = /\/customer-orders\/([^/?#\s]+)\/status(?:[/?#]|$)/i;
+
+function codeFromFactoryQrUrl(value: string) {
+  const match = value.match(FACTORY_QR_URL_PATTERN);
+  if (!match) return value;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return match[1];
+  }
+}
+
 // Keep the full printed code (including the year and hyphen). Some handheld
 // scanners prepend an AIM symbology identifier such as ]C0 for Code 128.
 export function normalizeFactoryBarcode(raw: string) {
-  const code = raw.trim().replace(/^\][A-Za-z]\d/, "").trim();
+  const code = codeFromFactoryQrUrl(raw.trim().replace(/^\][A-Za-z]\d/, "").trim()).trim();
   return /^[A-Za-z0-9]+(?:[-/][A-Za-z0-9]+)*$/.test(code) ? code : "";
 }
 

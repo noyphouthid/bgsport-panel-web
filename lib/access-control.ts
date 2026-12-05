@@ -44,6 +44,8 @@ const AGENT_ALLOWED_PATHS = new Set([
   "/factory-deposit-orders/new",
   "/factory-deposit-orders/assets",
   "/factory-receipts/orders", "/shipments", "/shipments/notes",
+  // Own sales and commission only; the API never returns other agents or rates.
+  "/reports/agent-sales",
 ]);
 
 const ROUTE_RULES: RouteRule[] = [
