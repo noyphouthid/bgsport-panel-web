@@ -95,21 +95,29 @@ function toQueuePeriodValue(year: number, month: number) {
   return year * 12 + (month - 1);
 }
 
+// Pending work from earlier months carries forward into the selected month.
 function matchesQueueMonthFilter(
   row: Pick<DesignQueueRow, "queue_year" | "queue_month">,
   monthFilter: MonthFilter,
-  yearFilter: number,
-  carryForwardPending: boolean
+  yearFilter: number
 ) {
-  if (monthFilter === "ALL") {
-    return carryForwardPending ? row.queue_year <= yearFilter : row.queue_year === yearFilter;
-  }
-
-  if (!carryForwardPending) {
-    return row.queue_year === yearFilter && row.queue_month === monthFilter;
-  }
-
+  if (monthFilter === "ALL") return row.queue_year <= yearFilter;
   return toQueuePeriodValue(row.queue_year, row.queue_month) <= toQueuePeriodValue(yearFilter, monthFilter);
+}
+
+const laoDateFormatter = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Vientiane", year: "numeric", month: "2-digit", day: "2-digit" });
+
+// The day the design was finished, in Lao time (YYYY-MM-DD). Old rows marked
+// designed without a timestamp fall back to their queue date.
+function getDesignedDate(row: Pick<DesignQueueRow, "designed_at" | "queue_date">) {
+  if (!row.designed_at) return row.queue_date;
+  const date = new Date(row.designed_at);
+  return Number.isNaN(date.getTime()) ? row.queue_date : laoDateFormatter.format(date);
+}
+
+function matchesDateMonthFilter(dateValue: string, monthFilter: MonthFilter, yearFilter: number) {
+  const [year, month] = dateValue.split("-").map(Number);
+  return year === yearFilter && (monthFilter === "ALL" || month === monthFilter);
 }
 
 function syncTypeCodeYear(typeCode: string, dateValue: string) {
@@ -392,10 +400,18 @@ export function DesignQueuePageContent({ statusView = "pending" }: DesignQueuePa
     const search = query.trim().toLowerCase();
 
     return rows.filter((row) => {
-      if (!matchesQueueMonthFilter(row, monthFilter, yearFilter, !isCompletedView)) return false;
+      // Finished work is filed under the day it was designed, whatever its queue date.
+      if (isCompletedView) {
+        const designedDate = getDesignedDate(row);
+        if (!matchesDateMonthFilter(designedDate, monthFilter, yearFilter)) return false;
+        if (dateFromFilter && designedDate < dateFromFilter) return false;
+        if (dateToFilter && designedDate > dateToFilter) return false;
+      } else {
+        if (!matchesQueueMonthFilter(row, monthFilter, yearFilter)) return false;
+        if (dateFromFilter && row.queue_date < dateFromFilter) return false;
+        if (dateToFilter && row.queue_date > dateToFilter) return false;
+      }
       if (activeGraphicFilterUserId !== ALL_GRAPHIC_FILTER && row.graphic_user_id !== activeGraphicFilterUserId) return false;
-      if (dateFromFilter && row.queue_date < dateFromFilter) return false;
-      if (dateToFilter && row.queue_date > dateToFilter) return false;
       if (isCompletedView && !row.is_designed) return false;
       if (!isCompletedView && row.is_designed) return false;
       if (workTypeFilter === "URGENT" && !isUrgentWorkType(row.style_name)) return false;
@@ -966,7 +982,7 @@ export function DesignQueuePageContent({ statusView = "pending" }: DesignQueuePa
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-xs font-black uppercase text-slate-500">ວັນທີເລີ່ມ</label>
+                <label className="mb-1 block text-xs font-black uppercase text-slate-500">{isCompletedView ? "ວັນທີອອກແບບ ເລີ່ມ" : "ວັນທີເລີ່ມ"}</label>
                 <input
                   type="date"
                   value={dateFromFilter}
@@ -976,7 +992,7 @@ export function DesignQueuePageContent({ statusView = "pending" }: DesignQueuePa
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-black uppercase text-slate-500">ວັນທີສິ້ນສຸດ</label>
+                <label className="mb-1 block text-xs font-black uppercase text-slate-500">{isCompletedView ? "ວັນທີອອກແບບ ສິ້ນສຸດ" : "ວັນທີສິ້ນສຸດ"}</label>
                 <input
                   type="date"
                   value={dateToFilter}
@@ -1003,7 +1019,7 @@ export function DesignQueuePageContent({ statusView = "pending" }: DesignQueuePa
               <table className="min-w-full text-sm">
                 <thead className="border-b border-slate-100 bg-white">
                   <tr className="text-left text-xs uppercase text-slate-500">
-                    <th className="px-4 py-3 font-black">ວັນທີ</th>
+                    <th className="px-4 py-3 font-black">{isCompletedView ? "ວັນທີອອກແບບ" : "ວັນທີ"}</th>
                     <th className="px-4 py-3 font-black">ຄິວ</th>
                     <th className="px-4 py-3 font-black">ປະເພດ</th>
                     <th className="px-4 py-3 font-black">ເລກອໍເດີ</th>
@@ -1035,7 +1051,14 @@ export function DesignQueuePageContent({ statusView = "pending" }: DesignQueuePa
 
                       return (
                         <tr key={row.id} className={`align-top ${isUrgentWorkType(row.style_name) ? "bg-rose-50/40" : ""}`}>
-                        <td className="px-4 py-4 font-bold text-slate-700">{formatDisplayDate(row.queue_date)}</td>
+                        <td className="px-4 py-4 font-bold text-slate-700">
+                          {isCompletedView ? (
+                            <>
+                              <div>{formatDisplayDate(getDesignedDate(row))}</div>
+                              <div className="mt-0.5 text-xs font-medium text-slate-400">ຄິວ {formatDisplayDate(row.queue_date)}</div>
+                            </>
+                          ) : formatDisplayDate(row.queue_date)}
+                        </td>
                         <td className="px-4 py-4">
                           <div className="font-black text-slate-900">#{row.queue_number}</div>
                         </td>
