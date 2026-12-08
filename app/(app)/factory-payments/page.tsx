@@ -13,6 +13,7 @@ type OrderRow = {
   id: string;
   order_code: string;
   factory_bill_code: string | null;
+  fabric_name: string | null;
   production_completed_at: string | null;
   short_qty: number;
   long_qty: number;
@@ -32,6 +33,7 @@ type FactoryPaymentRow = {
 };
 
 type CandidateRow = OrderRow & {
+  pants_fabric_names: string[];
   pants_qty: number;
   total_qty: number;
   paid_amount: number;
@@ -41,6 +43,10 @@ type CandidateRow = OrderRow & {
 type PaymentHistoryRow = FactoryPaymentRow & {
   order_code: string;
   factory_bill_code: string | null;
+  fabric_name: string | null;
+  short_qty: number;
+  long_qty: number;
+  free_qty: number;
 };
 
 type PaymentBatchSummary = {
@@ -96,6 +102,35 @@ function getOrderShirtQty(order: Pick<OrderRow, "short_qty" | "long_qty" | "free
   return (Number(order.short_qty) || 0) + (Number(order.long_qty) || 0) + (Number(order.free_qty) || 0);
 }
 
+function QtyBreakdown({
+  shortQty,
+  longQty,
+  freeQty,
+  pantsQty = 0,
+}: {
+  shortQty: number;
+  longQty: number;
+  freeQty: number;
+  pantsQty?: number;
+}) {
+  const parts = [
+    { label: "ແຂນສັ້ນ", value: Number(shortQty) || 0 },
+    { label: "ແຂນຍາວ", value: Number(longQty) || 0 },
+    { label: "ແຖມ", value: Number(freeQty) || 0 },
+    { label: "ໂສ້ງ", value: Number(pantsQty) || 0 },
+  ].filter((part) => part.value > 0);
+  if (parts.length === 0) return null;
+  return (
+    <div className="flex flex-nowrap gap-1">
+      {parts.map((part) => (
+        <span key={part.label} className="whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">
+          {part.label} {part.value.toLocaleString()}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 function formatMoney(value: number) {
   return (Number(value) || 0).toLocaleString();
 }
@@ -136,7 +171,7 @@ export default function FactoryPaymentsPage() {
     const ids = orders.map((order) => order.id);
     const [{ data: paymentData, error: paymentError }, { data: pantsItemData, error: pantsItemError }] = await Promise.all([
       supabase.from("factory_payments").select("id,order_id,amount,paid_at,note,batch_id,created_at").in("order_id", ids),
-      supabase.from("order_items").select("order_id,product_type,qty,free_qty").in("order_id", ids).eq("product_type", "pants_printed"),
+      supabase.from("order_items").select("order_id,product_type,fabric_name,qty,free_qty").in("order_id", ids).eq("product_type", "pants_printed"),
     ]);
 
     if (paymentError && !paymentError.message.includes("Could not find the table")) {
@@ -160,6 +195,15 @@ export default function FactoryPaymentsPage() {
       new Map<string, number>()
     );
 
+    const pantsFabricsByOrder = new Map<string, string[]>();
+    ((pantsItemData ?? []) as Pick<OrderItemRow, "order_id" | "fabric_name">[]).forEach((item) => {
+      const name = (item.fabric_name || "").trim();
+      if (!name) return;
+      const names = pantsFabricsByOrder.get(item.order_id) ?? [];
+      if (!names.includes(name)) names.push(name);
+      pantsFabricsByOrder.set(item.order_id, names);
+    });
+
     return orders
       .map((order) => {
         const shirtQty = getOrderShirtQty(order);
@@ -169,6 +213,7 @@ export default function FactoryPaymentsPage() {
 
         return {
           ...order,
+          pants_fabric_names: pantsFabricsByOrder.get(order.id) ?? [],
           pants_qty: pantsQty,
           total_qty: shirtQty + pantsQty,
           paid_amount: paidAmount,
@@ -227,7 +272,7 @@ export default function FactoryPaymentsPage() {
     try {
       const { data, error } = await supabase
         .from("orders")
-        .select("id,order_code,factory_bill_code,production_completed_at,short_qty,long_qty,free_qty,factory_cost,factory_paid_full_at")
+        .select("id,order_code,factory_bill_code,fabric_name,production_completed_at,short_qty,long_qty,free_qty,factory_cost,factory_paid_full_at")
         .not("production_completed_at", "is", null)
         .is("factory_paid_full_at", null)
         .order("created_at", { ascending: false });
@@ -273,13 +318,21 @@ export default function FactoryPaymentsPage() {
       const orderIds = Array.from(new Set(rows.map((row) => row.order_id)));
       const { data: orderData, error: orderError } = await supabase
         .from("orders")
-        .select("id,order_code,factory_bill_code")
+        .select("id,order_code,factory_bill_code,fabric_name,short_qty,long_qty,free_qty")
         .in("id", orderIds);
 
       if (orderError) throw orderError;
 
       const ordersById = new Map(
-        ((orderData ?? []) as Array<{ id: string; order_code: string; factory_bill_code: string | null }>).map((row) => [
+        ((orderData ?? []) as Array<{
+          id: string;
+          order_code: string;
+          factory_bill_code: string | null;
+          fabric_name: string | null;
+          short_qty: number;
+          long_qty: number;
+          free_qty: number;
+        }>).map((row) => [
           row.id,
           row,
         ])
@@ -290,6 +343,10 @@ export default function FactoryPaymentsPage() {
           ...row,
           order_code: ordersById.get(row.order_id)?.order_code || "-",
           factory_bill_code: ordersById.get(row.order_id)?.factory_bill_code || null,
+          fabric_name: ordersById.get(row.order_id)?.fabric_name || null,
+          short_qty: Number(ordersById.get(row.order_id)?.short_qty) || 0,
+          long_qty: Number(ordersById.get(row.order_id)?.long_qty) || 0,
+          free_qty: Number(ordersById.get(row.order_id)?.free_qty) || 0,
         }))
       );
     } catch (error) {
@@ -1088,6 +1145,7 @@ export default function FactoryPaymentsPage() {
                     <th className="p-3 text-left text-[11px] font-black uppercase">ລຳດັບ</th>
                     <th className="p-3 text-left text-[11px] font-black uppercase">ອໍເດີ</th>
                     <th className="p-3 text-left text-[11px] font-black uppercase">ລະຫັດໂຮງງານ</th>
+                    <th className="p-3 text-left text-[11px] font-black uppercase">ຜ້າ</th>
                     <th className="p-3 text-left text-[11px] font-black uppercase">ຈຳນວນເສື້ອ</th>
                     <th className="p-3 text-right text-[11px] font-black uppercase">ຈຳນວນເງິນ</th>
                     <th className="p-3 text-left text-[11px] font-black uppercase">ວັນຜະລິດສຳເລັດ</th>
@@ -1104,7 +1162,21 @@ export default function FactoryPaymentsPage() {
                       </td>
                       <td className="p-3 font-medium text-slate-600">{row.factory_bill_code?.trim() || "-"}</td>
                       <td className="p-3">
-                        <div className="font-black text-slate-900">{row.total_qty.toLocaleString()} ຕົວ</div>
+                        <div className="font-bold text-slate-800">{row.fabric_name?.trim() || "-"}</div>
+                        {row.pants_fabric_names.length > 0 && (
+                          <div className="mt-1 text-xs font-medium text-slate-500">ໂສ້ງ: {row.pants_fabric_names.join(", ")}</div>
+                        )}
+                      </td>
+                      <td className="p-3">
+                        <div className="flex items-center gap-2 whitespace-nowrap">
+                          <span className="font-black text-slate-900">{row.total_qty.toLocaleString()} ຕົວ</span>
+                          <QtyBreakdown
+                            shortQty={row.short_qty}
+                            longQty={row.long_qty}
+                            freeQty={row.free_qty}
+                            pantsQty={row.pants_qty}
+                          />
+                        </div>
                       </td>
                       <td className="p-3 text-right font-black text-emerald-700">{formatMoney(row.outstanding_amount)}</td>
                       <td className="p-3 font-medium text-slate-600">{toDateOnly(row.production_completed_at)}</td>
@@ -1190,6 +1262,8 @@ export default function FactoryPaymentsPage() {
                   <tr>
                     <th className="p-3 text-left text-[11px] font-black uppercase">ອໍເດີ</th>
                     <th className="p-3 text-left text-[11px] font-black uppercase">ລະຫັດໂຮງງານ</th>
+                    <th className="p-3 text-left text-[11px] font-black uppercase">ຜ້າ</th>
+                    <th className="p-3 text-left text-[11px] font-black uppercase">ຈຳນວນເສື້ອ</th>
                     <th className="p-3 text-right text-[11px] font-black uppercase">ຈຳນວນເງິນ</th>
                     <th className="p-3 text-left text-[11px] font-black uppercase">ວັນທີຈ່າຍ</th>
                     <th className="p-3 text-left text-[11px] font-black uppercase">ປະເພດ</th>
@@ -1199,7 +1273,7 @@ export default function FactoryPaymentsPage() {
                 <tbody className="divide-y divide-slate-50">
                   {!historyLoading && paymentHistory.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="p-8 text-center font-medium text-slate-400">
+                      <td colSpan={8} className="p-8 text-center font-medium text-slate-400">
                         ຍັງບໍ່ມີປະຫວັດການຈ່າຍ
                       </td>
                     </tr>
@@ -1208,6 +1282,15 @@ export default function FactoryPaymentsPage() {
                       <tr key={row.id} className="hover:bg-slate-50/70">
                         <td className="p-3 font-black text-slate-900">{row.order_code}</td>
                         <td className="p-3 font-medium text-slate-600">{row.factory_bill_code?.trim() || "-"}</td>
+                        <td className="p-3 font-medium text-slate-700">{row.fabric_name?.trim() || "-"}</td>
+                        <td className="p-3">
+                          <div className="flex items-center gap-2 whitespace-nowrap">
+                            <span className="font-black text-slate-900">
+                              {(row.short_qty + row.long_qty + row.free_qty).toLocaleString()} ຕົວ
+                            </span>
+                            <QtyBreakdown shortQty={row.short_qty} longQty={row.long_qty} freeQty={row.free_qty} />
+                          </div>
+                        </td>
                         <td className="p-3 text-right font-black text-emerald-700">{formatMoney(row.amount)}</td>
                         <td className="p-3 font-medium text-slate-600">{toDateOnly(row.paid_at)}</td>
                         <td className="p-3">
