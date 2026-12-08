@@ -371,5 +371,28 @@ await status([laterQ.id],"in_production",holdWorker); // The held earlier send d
 await hold(earlyQ.id,false,null,superadmin);
 await migration("20261209_production_queue_hold_and_due_order.sql");
 assert.equal((await one(`select status from factory_production_queue_entries where id=$1`,[laterQ.id])).status,"in_production","Migration replay keeps queue data");
+// One-time backlog close: every unfinished job becomes sent, with no new credit; replays and later orders are untouched.
+const openBefore = (await db.query(`select id,status,production_completed_at,notes from factory_production_queue_entries q
+  where status <> 'sent_to_factory' and is_current_factory_production_deposit(factory_deposit_order_id)`)).rows;
+assert.ok(openBefore.some(r => r.status === "in_production") && openBefore.some(r => r.status === "awaiting_factory"), "Fixture has unfinished jobs in several steps");
+await hold(earlyQ.id,true,"Waiting before close",superadmin);
+const sentBefore = Number((await one(`select count(*) from factory_production_queue_entries where status='sent_to_factory'`)).count);
+await migration("20261210_close_production_queue_backlog.sql");
+const closedAt = (await one(`select backlog_closed_at from factory_production_queue_settings`)).backlog_closed_at;
+assert.ok(closedAt);
+for (const before of openBefore) {
+  const after = await one(`select * from factory_production_queue_entries where id=$1`,[before.id]);
+  assert.equal(after.status,"sent_to_factory");
+  assert.equal(after.sent_to_factory_at,null,"No send time, so it does not count as sent today");
+  assert.equal(after.on_hold_at,null);
+  assert.equal(String(after.production_completed_at),String(before.production_completed_at),"Credit only where layout had already finished");
+  assert.match(after.notes,/ປິດຄິວເກົ່າ .* ບໍ່ນັບຍອດວາງຜະລິດ$/);
+}
+assert.equal(Number((await one(`select count(*) from factory_production_queue_entries where status='sent_to_factory'`)).count), sentBefore + openBefore.length);
+const afterClose = await deposit("AFTER-CLOSE", 3, "12"); const afterQ = await queue(afterClose);
+assert.equal(afterQ.status,"queued");
+await migration("20261210_close_production_queue_backlog.sql");
+assert.equal((await queue(afterClose)).status,"queued","Replaying never closes newer orders");
+assert.equal((await one(`select backlog_closed_at from factory_production_queue_settings`)).backlog_closed_at.toISOString(),closedAt.toISOString());
 await db.close();
-console.log("Production queue SQL passed: send-date priority, held jobs that never block and resume in place, manual superadmin stages/credit, sync persistence, Pattern/print-only credit and allocation, preserved dispatch-only RLS and handoff, missing-helper repair and direct upgrade, merged stages, urgent-first starts, FIFO priority ties, live priority edits, one active order per planner, ordered transitions, preserved audit actors, 12/6/6 balance, monthly totals, garment counts, draft/submission/cancellation, activation cutoff, excluded legacy work, superadmin overrides, monthly reassignment totals, stable assignment, no-worker recovery, status ownership, atomic batches, RLS and migration replay.");
+console.log("Production queue SQL passed: one-time backlog close without new credit, send-date priority, held jobs that never block and resume in place, manual superadmin stages/credit, sync persistence, Pattern/print-only credit and allocation, preserved dispatch-only RLS and handoff, missing-helper repair and direct upgrade, merged stages, urgent-first starts, FIFO priority ties, live priority edits, one active order per planner, ordered transitions, preserved audit actors, 12/6/6 balance, monthly totals, garment counts, draft/submission/cancellation, activation cutoff, excluded legacy work, superadmin overrides, monthly reassignment totals, stable assignment, no-worker recovery, status ownership, atomic batches, RLS and migration replay.");

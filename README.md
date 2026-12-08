@@ -704,7 +704,16 @@ Apply `supabase/migrations/20261023_automate_production_queue.sql`, then
 `supabase/migrations/20261028_repair_production_queue_priority_helper.sql`, then
 `supabase/migrations/20261029_exclude_dispatch_from_production_credit.sql`, then
 `supabase/migrations/20261030_allow_superadmin_production_assignments.sql`, then
-`supabase/migrations/20261209_production_queue_hold_and_due_order.sql` before deploying these queue changes. This migration requires the existing deposit, pants-item,
+`supabase/migrations/20261209_production_queue_hold_and_due_order.sql` before deploying these queue changes.
+
+To restart counting from new orders only, run
+`supabase/migrations/20261210_close_production_queue_backlog.sql` once. It closes
+every unfinished job (waiting, in production or awaiting the factory, held or not)
+as sent to the factory, adds a note on each, and gives no new piece credit: jobs
+not yet laid have no completion time, and jobs already awaiting the factory keep
+the credit they had. The run time is stored in
+`factory_production_queue_settings.backlog_closed_at`, so running it again changes
+nothing and can never close orders submitted later. This migration requires the existing deposit, pants-item,
 production queue and queue actor migrations. It adds automatic enqueueing on
 submitted deposits, piece-based monthly assignment, owner-only RLS and the
 atomic server status RPC. The public/anon queue-management RPC grants are removed.
