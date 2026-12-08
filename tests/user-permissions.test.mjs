@@ -86,3 +86,11 @@ test("role-locked routes and superadmin retain their existing access rules", () 
   }
   assert.equal(isRoleLockedPath("/reports/customer-delivery"), false);
 });
+
+test("production staff get their own queue page; the overview board is superadmin-only", () => {
+  const board = "/factory-production-queue/board";
+  assert.equal(canAccessPath("/factory-production-queue/my-work", "production"), true);
+  assert.equal(canAccessPath(board, "production"), false);
+  assert.equal(canAccessPath(board, "production", { access: { [board]: "allow" } }), false);
+  assert.equal(canAccessPath(board, "superadmin"), true);
+});

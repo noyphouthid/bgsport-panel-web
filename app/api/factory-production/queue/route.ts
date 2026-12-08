@@ -51,7 +51,7 @@ export async function PATCH(req: NextRequest) {
   if ((body.action === "reassign" || body.action === "assign_stages") && actor.role !== "superadmin") {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
-  if (body.action !== "update_status" && body.action !== "bulk_status" && body.action !== "reassign" && body.action !== "assign_stages" && body.action !== "complete_pattern" && body.action !== "start_print") {
+  if (body.action !== "update_status" && body.action !== "bulk_status" && body.action !== "reassign" && body.action !== "assign_stages" && body.action !== "complete_pattern" && body.action !== "start_print" && body.action !== "set_hold") {
     return NextResponse.json({ error: "unsupported_action" }, { status: 400 });
   }
   const ids = Array.from(new Set((body.action === "bulk_status" && Array.isArray(body.ids) ? body.ids : [body.id])
@@ -74,6 +74,14 @@ export async function PATCH(req: NextRequest) {
   }
   if (body.action === "complete_pattern" || body.action === "start_print") {
     const { error } = await client.rpc("advance_factory_production_task", { p_id: ids[0], p_action: body.action, p_actor_user_id: actor.profileId });
+    if (error) return NextResponse.json({ error: error.message }, { status: error.message === "forbidden" ? 403 : error.message === "queue_not_found" ? 404 : 400 });
+    return NextResponse.json({ ok: true });
+  }
+  if (body.action === "set_hold") {
+    const hold = body.hold === true;
+    const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+    if (hold && (!reason || reason.length > 200)) return NextResponse.json({ error: "invalid_hold_reason" }, { status: 400 });
+    const { error } = await client.rpc("set_factory_production_queue_hold", { p_id: ids[0], p_hold: hold, p_reason: hold ? reason : null, p_actor_user_id: actor.profileId });
     if (error) return NextResponse.json({ error: error.message }, { status: error.message === "forbidden" ? 403 : error.message === "queue_not_found" ? 404 : 400 });
     return NextResponse.json({ ok: true });
   }

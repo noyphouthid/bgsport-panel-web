@@ -551,3 +551,35 @@ html[data-theme="dark"] .hover\:text-rose-800:hover {
 html[data-theme="dark"] .hover\:text-sky-600:hover {
   color: var(--color-sky-200) !important;
 }
+
+/* Production step icons (my-work stepper). Use with motion-safe: so reduced-motion users see them still. */
+@theme {
+  --animate-step-pop: step-pop 0.5s ease-out both;
+  --animate-step-snip: step-snip 0.9s ease-in-out infinite;
+  --animate-step-bob: step-bob 1.2s ease-in-out infinite;
+  --animate-step-drive: step-drive 1.4s ease-in-out infinite;
+  --animate-step-breathe: step-breathe 1.8s ease-in-out infinite;
+
+  @keyframes step-pop {
+    0% { transform: scale(0.4); opacity: 0; }
+    60% { transform: scale(1.15); opacity: 1; }
+    100% { transform: scale(1); }
+  }
+  @keyframes step-snip {
+    0%, 100% { transform: rotate(0deg); }
+    25% { transform: rotate(-14deg); }
+    75% { transform: rotate(14deg); }
+  }
+  @keyframes step-bob {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-3px); }
+  }
+  @keyframes step-drive {
+    0%, 100% { transform: translateX(-2px); }
+    50% { transform: translateX(3px); }
+  }
+  @keyframes step-breathe {
+    0%, 100% { box-shadow: 0 0 0 0 rgb(52 186 94 / 0.45); }
+    50% { box-shadow: 0 0 0 7px rgb(52 186 94 / 0); }
+  }
+}

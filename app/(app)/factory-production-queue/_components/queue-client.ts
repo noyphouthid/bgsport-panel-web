@@ -6,7 +6,8 @@ const messages: Record<string, string> = {
   forbidden: "ບໍ່ມີສິດເຂົ້າເຖິງງານນີ້", queue_not_found: "ບໍ່ພົບລາຍການ",
   invalid_transition: "ກະລຸນາດຳເນີນຕາມລຳດັບຂັ້ນຕອນ ແລະ ໂຫຼດຄິວຄືນ",
   production_already_in_progress: "ກະລຸນາວາງງານທີ່ກຳລັງເຮັດໃຫ້ສຳເລັດກ່ອນ",
-  queue_not_next: "ກະລຸນາເລີ່ມງານດ່ວນກ່ອນ ແລະ ເຮັດຕາມລຳດັບຄິວ", queue_unassigned: "ອໍເດີ້ນີ້ຍັງບໍ່ມີຜູ້ຮັບຜິດຊອບ",
+  queue_not_next: "ກະລຸນາເຮັດຕາມລຳດັບຄິວ: ງານເລີຍກຳນົດ ແລະ ງານດ່ວນກ່ອນ", queue_unassigned: "ອໍເດີ້ນີ້ຍັງບໍ່ມີຜູ້ຮັບຜິດຊອບ",
+  queue_on_hold: "ງານນີ້ຖືກພັກໄວ້ ກະລຸນາກົດກັບເຂົ້າຄິວກ່ອນ", invalid_hold_reason: "ກະລຸນາໃສ່ເຫດຜົນທີ່ພັກງານ (ບໍ່ເກີນ 200 ຕົວອັກສອນ)",
 };
 export async function callProductionQueueApi<T>(path: string, init?: RequestInit): Promise<T> {
   const { data } = await supabase.auth.getSession();
