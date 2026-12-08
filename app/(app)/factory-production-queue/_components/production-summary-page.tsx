@@ -44,7 +44,7 @@ export function ProductionSummaryPage({ completedOnly = false, initialPlanner = 
   return <div className="space-y-5">
     <header className="flex flex-wrap items-end justify-between gap-3"><div><h1 className="text-3xl font-extrabold text-slate-900">{completedOnly?"ລາຍການວາງຜະລິດສຳເລັດ":"ສະຫຼຸບການວາງຜະລິດ"}</h1><p className="mt-2 text-sm text-slate-500">ນັບຍອດຕາມເດືອນທີ່ວາງພ້ອມພິມສຳເລັດຈິງ (ເວລາລາວ). ແບ່ງຍອດສະເພາະຜູ້ວາງ Pattern ແລະ ຜູ້ວາງພ້ອມພິມ.</p></div>
       <button type="button" onClick={()=>void load()} disabled={loading} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-black disabled:opacity-50"><RefreshCw size={16} className={loading?"animate-spin":""}/>ໂຫຼດຄືນ</button></header>
-    <ProductionQueueNav active="activity"/>
+    <ProductionQueueNav active="activity" isSuperadmin={isSuperadmin}/>
     <div className="flex flex-wrap gap-2"><Link href={completedLink(payload?.selectedPlanner||planner||"").replace("/activity/completed?", "/activity?")} className={`rounded-xl border px-4 py-2 text-sm font-bold ${!completedOnly?"border-sky-200 bg-sky-50 text-sky-700":"border-slate-200 bg-white"}`}>ຍອດສະຫຼຸບ</Link><Link href={completedLink(payload?.selectedPlanner||planner||"")} className={`rounded-xl border px-4 py-2 text-sm font-bold ${completedOnly?"border-emerald-200 bg-emerald-50 text-emerald-700":"border-slate-200 bg-white"}`}>ລາຍການວາງສຳເລັດ</Link></div>
     {error&&<p role="alert" className="rounded-xl bg-rose-50 p-4 text-sm font-bold text-rose-700">{error}</p>}
     <section className="grid gap-3 rounded-3xl border border-slate-100 bg-white p-5 shadow-sm md:grid-cols-4">

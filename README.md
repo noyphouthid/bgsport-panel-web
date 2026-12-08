@@ -703,7 +703,8 @@ Apply `supabase/migrations/20261023_automate_production_queue.sql`, then
 `supabase/migrations/20261027_shared_production_responsibilities.sql`, then
 `supabase/migrations/20261028_repair_production_queue_priority_helper.sql`, then
 `supabase/migrations/20261029_exclude_dispatch_from_production_credit.sql`, then
-`supabase/migrations/20261030_allow_superadmin_production_assignments.sql` before deploying these queue changes. This migration requires the existing deposit, pants-item,
+`supabase/migrations/20261030_allow_superadmin_production_assignments.sql`, then
+`supabase/migrations/20261209_production_queue_hold_and_due_order.sql` before deploying these queue changes. This migration requires the existing deposit, pants-item,
 production queue and queue actor migrations. It adds automatic enqueueing on
 submitted deposits, piece-based monthly assignment, owner-only RLS and the
 atomic server status RPC. The public/anon queue-management RPC grants are removed.
@@ -777,17 +778,49 @@ sent_to_factory`. Within in-production, Pattern completion hands off the job to
 the print assignee, who starts and completes print layout. Each worker can work
 on one active task; completing Pattern frees that worker for their next job even
 while another worker handles printing. A print task becomes eligible only after
-Pattern is complete. Urgent tasks lead that worker's ready queue, with original
-queue sequence breaking ties. These ownership, dependency and priority checks
+Pattern is complete. Each worker's ready queue runs: jobs past the deposit's
+production send date (Laos business day), then urgent jobs, then the earliest send
+date, then queue sequence. A send date of today is not yet overdue.
+
+The worker of the current step or a superadmin can put a queued, in-production or
+awaiting-factory job on hold with a reason (max 200 characters). A held job is
+neither ready nor active, so it frees its worker and never blocks the jobs behind
+it; no step can change until it is resumed. Resuming returns it to its original
+place in that order. A job held mid-step can resume only when its worker has no
+other active task. These ownership, dependency and priority checks
 are transactional. Superadmins can reverse a main step. Final sending still
 opens the original production sheet for review and explicit confirmation, with
 signatures drawn from the three assigned roles.
+
+`/factory-production-queue/my-work` is each worker's own screen and the landing
+page for production accounts. A large card shows the task in progress, or else the
+first task the worker may start, with the order's four steps (Pattern, print
+layout, review, sent) and one button for the next action. Below it: the rest of
+the worker's ready tasks in queue order, orders awaiting their factory review,
+and their held jobs with the hold reason and a resume button. The counts show
+pending jobs/pieces, jobs past their send date and orders completed today
+(Laos day). Superadmins pick which worker to view. The ordering and grouping come
+from `buildProductionWorkload` in `lib/factory-production-queue.ts`.
+
+`/factory-production-queue/board` is the superadmin-only overview (route rule and
+UI; production accounts cannot open it even with a permission override). Every
+live job sits in one column: awaiting assignment, waiting, Pattern, print layout,
+awaiting factory or on hold, each in queue order, with send-date and urgency
+badges and quick stage assignment for unassigned work. Totals show live
+jobs/pieces, jobs past their send date, held jobs, jobs sent today and the average
+time of each step over the last 30 days (Pattern, waiting to start print, print
+layout, review and dispatch), naming the slowest. Worker cards show each person's
+current task and pending load; clicking one filters the board to that person.
+Search and type filters narrow the columns only, not the totals. The grouping and
+timings come from `buildProductionBoard` in `lib/factory-production-queue.ts`.
 
 `/factory-production-queue/records` is a separate, itemized list of production
 jobs, with metadata-only details at `/records/[id]`: order information, status
 actors/timestamps and the three-step workflow. The summary stays separate.
 Queue/records/summary APIs omit production JSON and images, normal page loads do
-not run a global sync, tables render 20 rows per page, and the full sheet/image
+not run a global sync. Live queue tabs (waiting, in-production, awaiting factory)
+show every job without month/year filters or paging; the sent and records lists
+keep the filters and render 20 rows per page, and the full sheet/image
 module loads only when factory review is opened. Original order URLs redirect to
 the new record details; both old stage URLs redirect to the combined in-production
 page. Migration 20261025 combines old pattern/all-sizes/ready-for-print jobs into
@@ -808,6 +841,8 @@ Verification uses isolated SQL and mocked API/browser data:
 node scripts/verify-production-queue.mjs /path/to/@electric-sql/pglite/dist/index.js
 node scripts/verify-production-queue-api.mjs
 node scripts/verify-browser-production-queue.mjs /path/to/playwright/test.mjs
+node scripts/verify-browser-my-work.mjs /path/to/playwright/test.mjs   # my-work and board
+node --test tests/production-queue-priority.test.mjs
 npm run build
 ```
 

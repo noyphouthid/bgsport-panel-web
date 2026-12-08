@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { FACTORY_PRODUCTION_QUEUE_VISIBLE_STATUS_LABELS, FACTORY_PRODUCTION_QUEUE_VISIBLE_STATUS_ORDER, getFactoryProductionQueueListHref } from "@/lib/factory-production-queue";
 
-export function ProductionQueueNav({ active }: { active: string }) {
+export function ProductionQueueNav({ active, isSuperadmin = false }: { active: string; isSuperadmin?: boolean }) {
   const links = [
+    { key: "my-work", href: "/factory-production-queue/my-work", label: "ວຽກຂອງຂ້ອຍ" },
+    ...(isSuperadmin ? [{ key: "board", href: "/factory-production-queue/board", label: "ພາບລວມຄິວ" }] : []),
     ...FACTORY_PRODUCTION_QUEUE_VISIBLE_STATUS_ORDER.map(status => ({ key: status, href: getFactoryProductionQueueListHref(status), label: FACTORY_PRODUCTION_QUEUE_VISIBLE_STATUS_LABELS[status] })),
     { key: "records", href: "/factory-production-queue/records", label: "ລາຍການວາງຜະລິດ" },
     { key: "activity", href: "/factory-production-queue/activity", label: "ສະຫຼຸບການວາງຜະລິດ" },

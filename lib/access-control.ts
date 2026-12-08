@@ -65,6 +65,8 @@ const ROUTE_RULES: RouteRule[] = [
   { prefix: "/design-queue", roles: ["superadmin", "admin", "manager", "staff", "graphic"] },
   { prefix: "/shirt-catalog", roles: ["superadmin", "admin", "manager"] },
   { prefix: "/factory-deposit-orders", roles: ["superadmin", "admin", "manager", "staff", "accountant"] },
+  // The overview board shows every worker's jobs.
+  { prefix: "/factory-production-queue/board", roles: ["superadmin"] },
   { prefix: "/factory-production-queue", roles: ["superadmin", "production"] },
   { prefix: "/order-alerts", roles: ["superadmin", "admin", "manager", "staff", "accountant"] },
   { prefix: "/inventory-qr", roles: ["superadmin", "admin", "manager", "staff", "accountant"] },
@@ -110,7 +112,7 @@ export function isRoleLockedPath(pathname: string) {
 export function getDefaultPathForRole(role: AppRole) {
   if (role === "agent") return "/orders";
   if (role === "staff") return "/inventory-qr";
-  if (role === "production") return "/factory-production-queue";
+  if (role === "production") return "/factory-production-queue/my-work";
   return "/dashboard";
 }
 

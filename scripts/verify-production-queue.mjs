@@ -334,5 +334,42 @@ const superBefore=await queue(superWork);await migration("20261030_allow_superad
 const superAfter=await queue(superWork);
 for(const field of ["pattern_user_id","print_user_id","dispatch_user_id","status","planner_reassigned_by_user_id"])assert.equal(superAfter[field],superBefore[field]);
 assert.equal(superAfter.production_completed_at.toISOString(),superBefore.production_completed_at.toISOString());
+// Phase 1 redesign: past-send-date first, then urgent, then earliest send date; held jobs never block a worker.
+await migration("20261209_production_queue_hold_and_due_order.sql");
+const laosDay = offset => new Date(Date.now() + 7 * 3600_000 + offset * 86_400_000).toISOString().slice(0, 10);
+const holdWorker = id(9);
+await db.query(`insert into users(id,auth_user_id,role,is_active) values ($1,$1,'production',true)`,[holdWorker]);
+const hold = (queueId, on, reason, actor) => db.query(`select set_factory_production_queue_hold($1,$2,$3,$4)`,[queueId,on,reason,actor]);
+const dueJob = async (name, sent, urgent = false) => {
+  const d = await deposit(name, 4, "06");
+  await db.query(`update factory_deposit_orders set production_sent_date=$2,production_priority=$3 where id=$1`,[d.id,sent,urgent?"urgent":"normal"]);
+  const q = await queue(d); await setStages(q.id,holdWorker,holdWorker,holdWorker); return q;
+};
+const laterQ = await dueJob("DUE-LATER", laosDay(3)), earlyQ = await dueJob("DUE-EARLY", laosDay(1));
+const rushQ = await dueJob("DUE-RUSH", laosDay(5), true), lateQ = await dueJob("DUE-LATE", laosDay(-2));
+assert.deepEqual((await db.query(`select factory_production_queue_priority_group(factory_deposit_order_id,queue_date) as g from factory_production_queue_entries where id = any($1) order by queue_sequence`,[[laterQ.id,earlyQ.id,rushQ.id,lateQ.id]])).rows.map(r=>r.g),[2,2,1,0]);
+for (const q of [laterQ, earlyQ, rushQ]) await assert.rejects(status([q.id],"in_production",holdWorker),/queue_not_next/,"A job past its send date starts first");
+await status([lateQ.id],"in_production",holdWorker);
+await assert.rejects(hold(lateQ.id,true,"   ",holdWorker),/invalid_hold_reason/);
+await assert.rejects(hold(lateQ.id,true,"Waiting for sizes",workerA),/forbidden/);
+await hold(lateQ.id,true,"Waiting for sizes",holdWorker);
+const heldLate = await one(`select * from factory_production_queue_entries where id=$1`,[lateQ.id]);
+assert.equal(heldLate.on_hold_reason,"Waiting for sizes"); assert.equal(heldLate.on_hold_by_user_id,holdWorker); assert.equal(heldLate.status,"in_production");
+await assert.rejects(task(lateQ.id,"complete_pattern",holdWorker),/queue_on_hold/);
+await assert.rejects(status([lateQ.id],"awaiting_factory",superadmin),/queue_on_hold/);
+await status([rushQ.id],"in_production",holdWorker); // The held job frees its worker; urgent is next.
+await assert.rejects(hold(lateQ.id,false,null,holdWorker),/production_already_in_progress/,"Resuming a mid-step job needs a free worker");
+await task(rushQ.id,"complete_pattern",holdWorker);
+await hold(lateQ.id,false,null,holdWorker);
+assert.equal((await one(`select on_hold_at from factory_production_queue_entries where id=$1`,[lateQ.id])).on_hold_at,null);
+await task(lateQ.id,"complete_pattern",holdWorker);
+await assert.rejects(task(rushQ.id,"start_print",holdWorker),/queue_not_next/,"The resumed overdue job keeps its place");
+await hold(earlyQ.id,true,"Waiting for artwork",superadmin);
+await task(lateQ.id,"start_print",holdWorker); await status([lateQ.id],"awaiting_factory",holdWorker);
+await task(rushQ.id,"start_print",holdWorker); await status([rushQ.id],"awaiting_factory",holdWorker);
+await status([laterQ.id],"in_production",holdWorker); // The held earlier send date does not block.
+await hold(earlyQ.id,false,null,superadmin);
+await migration("20261209_production_queue_hold_and_due_order.sql");
+assert.equal((await one(`select status from factory_production_queue_entries where id=$1`,[laterQ.id])).status,"in_production","Migration replay keeps queue data");
 await db.close();
-console.log("Production queue SQL passed: manual superadmin stages/credit, sync persistence, Pattern/print-only credit and allocation, preserved dispatch-only RLS and handoff, missing-helper repair and direct upgrade, merged stages, urgent-first starts, FIFO priority ties, live priority edits, one active order per planner, ordered transitions, preserved audit actors, 12/6/6 balance, monthly totals, garment counts, draft/submission/cancellation, activation cutoff, excluded legacy work, superadmin overrides, monthly reassignment totals, stable assignment, no-worker recovery, status ownership, atomic batches, RLS and migration replay.");
+console.log("Production queue SQL passed: send-date priority, held jobs that never block and resume in place, manual superadmin stages/credit, sync persistence, Pattern/print-only credit and allocation, preserved dispatch-only RLS and handoff, missing-helper repair and direct upgrade, merged stages, urgent-first starts, FIFO priority ties, live priority edits, one active order per planner, ordered transitions, preserved audit actors, 12/6/6 balance, monthly totals, garment counts, draft/submission/cancellation, activation cutoff, excluded legacy work, superadmin overrides, monthly reassignment totals, stable assignment, no-worker recovery, status ownership, atomic batches, RLS and migration replay.");

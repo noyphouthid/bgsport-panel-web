@@ -50,7 +50,7 @@ export function QueueRecordPage({ queueId }: { queueId: string }) {
   };
   return <div className="space-y-5">
     <header><Link href="/factory-production-queue/records" className="text-sm font-bold text-sky-700">← ລາຍການວາງຜະລິດ</Link><h1 className="mt-3 text-3xl font-extrabold text-slate-900">ລາຍລະອຽດການວາງຜະລິດ</h1></header>
-    <ProductionQueueNav active="records" />
+    <ProductionQueueNav active="records" isSuperadmin={payload?.profile.role === "superadmin"} />
     {error && <p role="alert" className="rounded-2xl bg-rose-50 p-4 text-sm font-bold text-rose-700">{error}</p>}
     {loading ? <p role="status" className="rounded-2xl bg-white p-8 text-center text-slate-500">ກຳລັງໂຫຼດ...</p> : row && deposit && <>
       <section aria-labelledby="production-order-info" className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
