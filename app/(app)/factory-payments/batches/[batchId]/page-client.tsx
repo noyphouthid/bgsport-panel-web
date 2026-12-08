@@ -19,6 +19,7 @@ type OrderRow = {
   id: string;
   order_code: string;
   factory_bill_code: string | null;
+  fabric_name: string | null;
   production_completed_at: string | null;
   short_qty: number;
   long_qty: number;
@@ -29,7 +30,11 @@ type OrderRow = {
 type BatchDetailRow = FactoryPaymentRow & {
   order_code: string;
   factory_bill_code: string | null;
+  fabric_name: string | null;
   production_completed_at: string | null;
+  short_qty: number;
+  long_qty: number;
+  free_qty: number;
   total_shirts: number;
   factory_cost: number;
 };
@@ -89,7 +94,7 @@ export function FactoryPaymentBatchDetailPage({ batchId }: FactoryPaymentBatchDe
       const orderIds = Array.from(new Set(payments.map((row) => row.order_id)));
       const { data: orderData, error: orderError } = await supabase
         .from("orders")
-        .select("id,order_code,factory_bill_code,production_completed_at,short_qty,long_qty,free_qty,factory_cost")
+        .select("id,order_code,factory_bill_code,fabric_name,production_completed_at,short_qty,long_qty,free_qty,factory_cost")
         .in("id", orderIds);
 
       if (orderError) throw orderError;
@@ -103,7 +108,11 @@ export function FactoryPaymentBatchDetailPage({ batchId }: FactoryPaymentBatchDe
             ...payment,
             order_code: order?.order_code || "-",
             factory_bill_code: order?.factory_bill_code || null,
+            fabric_name: order?.fabric_name || null,
             production_completed_at: order?.production_completed_at || null,
+            short_qty: Number(order?.short_qty) || 0,
+            long_qty: Number(order?.long_qty) || 0,
+            free_qty: Number(order?.free_qty) || 0,
             total_shirts: getOrderTotalShirts(order),
             factory_cost: Number(order?.factory_cost) || 0,
           } satisfies BatchDetailRow;
@@ -217,6 +226,7 @@ export function FactoryPaymentBatchDetailPage({ batchId }: FactoryPaymentBatchDe
                   <tr>
                     <th className="p-3 text-left text-[11px] font-black uppercase">ອໍເດີ</th>
                     <th className="p-3 text-left text-[11px] font-black uppercase">ລະຫັດໂຮງງານ</th>
+                    <th className="p-3 text-left text-[11px] font-black uppercase">ຜ້າ</th>
                     <th className="p-3 text-right text-[11px] font-black uppercase">ຈຳນວນເສື້ອ</th>
                     <th className="p-3 text-right text-[11px] font-black uppercase">ຕົ້ນທຶນ</th>
                     <th className="p-3 text-right text-[11px] font-black uppercase">ຈ່າຍຮອບນີ້</th>
@@ -231,7 +241,23 @@ export function FactoryPaymentBatchDetailPage({ batchId }: FactoryPaymentBatchDe
                         <div className="text-xs font-medium text-slate-500">ຜະລິດສຳເລັດ: {toDateOnly(row.production_completed_at)}</div>
                       </td>
                       <td className="p-3 font-medium text-slate-600">{row.factory_bill_code?.trim() || "-"}</td>
-                      <td className="p-3 text-right font-black text-slate-700">{row.total_shirts.toLocaleString()}</td>
+                      <td className="p-3 font-medium text-slate-700">{row.fabric_name?.trim() || "-"}</td>
+                      <td className="p-3 text-right">
+                        <div className="flex items-center justify-end gap-2 whitespace-nowrap">
+                          <span className="font-black text-slate-700">{row.total_shirts.toLocaleString()}</span>
+                          {[
+                            { label: "ແຂນສັ້ນ", value: row.short_qty },
+                            { label: "ແຂນຍາວ", value: row.long_qty },
+                            { label: "ແຖມ", value: row.free_qty },
+                          ]
+                            .filter((part) => part.value > 0)
+                            .map((part) => (
+                              <span key={part.label} className="whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">
+                                {part.label} {part.value.toLocaleString()}
+                              </span>
+                            ))}
+                        </div>
+                      </td>
                       <td className="p-3 text-right font-black text-slate-700">{formatMoney(row.factory_cost)}</td>
                       <td className="p-3 text-right font-black text-emerald-700">{formatMoney(row.amount)}</td>
                       <td className="p-3 font-medium text-slate-600">{toDateOnly(row.paid_at)}</td>
