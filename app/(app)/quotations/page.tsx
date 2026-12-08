@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
-import { ChevronLeft, ChevronRight, FilePlus2, PencilLine, Printer, Search, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, FilePlus2, ImageDown, PencilLine, Printer, Search, Trash2 } from "lucide-react";
 import { AgentOwnerBadge, matchesOwnerFilter, OwnerFilterSelect, showsAgentOwnership, useAgentDirectory, type OwnerFilter } from "../_components/agent-owner";
 import { deleteQuotationDraft, getQuotationDraftSummaries, type QuotationDraftSummary } from "@/lib/quotation-drafts";
 
@@ -216,6 +216,13 @@ export default function QuotationsPage() {
                         >
                           <Printer size={14} />
                           ພິມ
+                        </Link>
+                        <Link
+                          href={`/quotations/new?draftId=${row.id}&download=jpg`}
+                          className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-black text-slate-700 transition hover:bg-slate-100"
+                        >
+                          <ImageDown size={14} />
+                          JPG
                         </Link>
                         <button
                           onClick={() => void handleDelete(row.id)}
