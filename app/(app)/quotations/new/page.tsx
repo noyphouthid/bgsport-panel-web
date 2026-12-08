@@ -14,7 +14,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import toast from "react-hot-toast";
-import { ArrowLeft, FileText, Printer, ReceiptText, Save, Shirt } from "lucide-react";
+import { ArrowLeft, FileText, ImageDown, Printer, ReceiptText, Save, Shirt } from "lucide-react";
+import { buildQuotationImageFileName, downloadQuotationJpeg } from "@/lib/quotation-image-export";
 import bgSportLogo from "@/app/BGSPORTLOGO.png";
 import {
   buildEmptyPantsOrderItem,
@@ -128,6 +129,9 @@ export default function NewQuotationPage() {
   const [orderCode, setOrderCode] = useState("");
   const [workCategory, setWorkCategory] = useState<OrderWorkCategory | "">("");
   const pageRef = useRef<HTMLDivElement | null>(null);
+  const previewRef = useRef<HTMLDivElement | null>(null);
+  const autoDownloadStarted = useRef(false);
+  const [downloadingJpg, setDownloadingJpg] = useState(false);
 
   const [fabrics, setFabrics] = useState<FabricRow[]>([]);
   const [loadingFabrics, setLoadingFabrics] = useState(true);
@@ -475,6 +479,32 @@ export default function NewQuotationPage() {
     finally { setSaving(false); }
   };
 
+  // The list page opens a saved quotation with ?download=jpg; the image is taken as saved, without saving again.
+  const downloadJpg = async ({ save }: { save: boolean }) => {
+    if (!previewRef.current || downloadingJpg) return;
+    if (save && !validateDraft()) return;
+    setDownloadingJpg(true);
+    try {
+      let number = quoteNo;
+      if (save) {
+        const draft = await saveQuotationDraft(buildDraft());
+        flushSync(() => { setSavedDraftId(draft.id || null); setQuoteNo(draft.quoteNo); });
+        markClean();
+        number = draft.quoteNo;
+      }
+      await downloadQuotationJpeg(previewRef.current, buildQuotationImageFileName(number, customerName));
+      toast.success("ດາວໂຫຼດໃບປະເມີນ JPG ແລ້ວ");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "ດາວໂຫຼດ JPG ບໍ່ສຳເລັດ"); }
+    finally { setDownloadingJpg(false); }
+  };
+  useEffect(() => {
+    if (loadingFabrics || !draftId || searchParams.get("download") !== "jpg" || autoDownloadStarted.current) return;
+    autoDownloadStarted.current = true;
+    router.replace(`/quotations/new?draftId=${draftId}`, { scroll: false });
+    void downloadJpg({ save: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once, after the saved quotation has loaded
+  }, [loadingFabrics, draftId, searchParams]);
+
   const previewRows = [
     selectedFabric
       ? { key: "fabric", label: selectedFabric.name, qty: 0, price: 0, total: 0, muted: true }
@@ -574,6 +604,14 @@ export default function NewQuotationPage() {
           >
             <Printer size={16} />
             ພິມ A5
+          </button>
+          <button
+            onClick={() => void downloadJpg({ save: true })}
+            disabled={saving || creatingDeposit || loadingFabrics || downloadingJpg}
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <ImageDown size={16} />
+            {downloadingJpg ? "ກຳລັງສ້າງຮູບ..." : "ດາວໂຫຼດ JPG"}
           </button>
         </div>
       </div>
@@ -877,7 +915,7 @@ export default function NewQuotationPage() {
               </div>
             </div>
 
-	            <div className='mx-auto aspect-[148/210] w-full max-w-[430px] border border-slate-300 bg-white print:aspect-auto print:max-w-none print:border-0 [font-family:"Noto_Sans_Lao_Looped","Noto_Sans_Lao",Tahoma,Arial,sans-serif]'>
+	            <div ref={previewRef} className='mx-auto aspect-[148/210] w-full max-w-[430px] border border-slate-300 bg-white print:aspect-auto print:max-w-none print:border-0 [font-family:"Noto_Sans_Lao_Looped","Noto_Sans_Lao",Tahoma,Arial,sans-serif]'>
 	              <div className="flex min-h-full flex-col bg-white p-4 text-slate-900">
 	                <div className="flex items-start justify-between gap-4 border-b border-slate-200 pb-3">
 	                  <div>
