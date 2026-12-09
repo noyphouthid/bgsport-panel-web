@@ -22,6 +22,8 @@ type OrderRow = {
   shipment_completed_at: string | null;
 };
 
+const ORDER_ID_BATCH_SIZE = 100;
+
 type UserRow = {
   id: string;
   full_name: string;
@@ -113,16 +115,27 @@ export default function ShipmentDepositsPage() {
 
     const orderIds = [...new Set(noteRows.map((row) => row.order_id).filter((value): value is string => Boolean(value)))];
     if (orderIds.length > 0) {
-      const { data: orderData, error: orderError } = await supabase
-        .from("orders")
-        .select("id,order_code,factory_bill_code,shipment_status,shipment_completed_at")
-        .in("id", orderIds);
+      // Query in batches: hundreds of ids in one `in` filter make the URL too long and the gateway answers "Bad Request".
+      const batches: string[][] = [];
+      for (let index = 0; index < orderIds.length; index += ORDER_ID_BATCH_SIZE) {
+        batches.push(orderIds.slice(index, index + ORDER_ID_BATCH_SIZE));
+      }
+      const results = await Promise.all(
+        batches.map((ids) =>
+          supabase
+            .from("orders")
+            .select("id,order_code,factory_bill_code,shipment_status,shipment_completed_at")
+            .in("id", ids)
+        )
+      );
+      const orderError = results.find((result) => result.error)?.error;
       if (orderError) {
         setLoading(false);
         toast.error(`ໂຫຼດອໍເດີບໍ່ສຳເລັດ: ${orderError.message}`);
         return;
       }
-      setOrdersById(Object.fromEntries(((orderData ?? []) as OrderRow[]).map((item) => [item.id, item])));
+      const orderData = results.flatMap((result) => (result.data ?? []) as OrderRow[]);
+      setOrdersById(Object.fromEntries(orderData.map((item) => [item.id, item])));
     } else {
       setOrdersById({});
     }
