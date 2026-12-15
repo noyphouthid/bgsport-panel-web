@@ -21,7 +21,8 @@ export type NavigationIcon =
   | "PackageCheck"
   | "CheckCheck"
   | "ClipboardCheck"
-  | "Clock3";
+  | "Clock3"
+  | "PiggyBank";
 
 export type NavLinkItem = {
   type: "link";
@@ -92,6 +93,7 @@ export const APP_NAVIGATION: NavItem[] = [
   { type: "link", href: "/payroll", label: "ລະບົບເງິນເດືອນພະນັກງານ", icon: "HandCoins" },
   { type: "link", href: "/factory-payments", label: "ຊຳລະຄ່າໂຮງງານແບບກຸ່ມ", icon: "Wallet" },
   { type: "link", href: "/payroll/monthly-close", label: "ປິດຍອດເງິນເດືອນພະນັກງານ", icon: "Banknote" },
+  { type: "link", href: "/profit-split", label: "ແບ່ງກຳໄລ", icon: "PiggyBank" },
   {
     type: "group",
     label: "ຕັ້ງຄ່າ",

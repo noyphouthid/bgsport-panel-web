@@ -20,6 +20,7 @@ const ACCESS_GROUPS: Record<string, string> = {
   "/payments": "ການເງິນ",
   "/factory-payments": "ການເງິນ",
   "/payroll": "ການເງິນ",
+  "/profit-split": "ການເງິນ",
   "/users": "ຕັ້ງຄ່າ",
   "/imports": "ຕັ້ງຄ່າ",
   "/fabric": "ຕັ້ງຄ່າ",
@@ -46,6 +47,8 @@ const ADDITIONAL_ACCESS_ITEMS: AccessPermissionItem[] = [
   { key: "/shipments/transport-note", label: "ສ້າງໃບຝາກເຄື່ອງ", group: "ຄັງ/ຂົນສົ່ງ" },
   { key: "/users/permissions", label: "ກຳນົດສິດພະນັກງານ", group: "ຕັ້ງຄ່າ" },
   { key: "/users/login-history", label: "ປະຫວັດການເຂົ້າລະບົບ", group: "ຕັ້ງຄ່າ" },
+  { key: "/profit-split/allocate", label: "ປິດເດືອນ & ແບ່ງກຳໄລ (superadmin)", group: "ການເງິນ" },
+  { key: "/profit-split/settings", label: "ຕັ້ງຄ່າສັດສ່ວນແບ່ງກຳໄລ (superadmin)", group: "ການເງິນ" },
 ];
 
 // A new sidebar link automatically becomes an employee access-permission option.

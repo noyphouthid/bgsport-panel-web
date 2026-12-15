@@ -17,6 +17,7 @@ const ROLE_LOCKED_PATHS = [
   "/reports/data-export",
   "/reports/monthly-close",
   "/reports/income-expense",
+  "/profit-split",
 ];
 const STAFF_ALLOWED_PATHS = new Set([
   "/factory-deposit-orders",
@@ -54,6 +55,8 @@ const ROUTE_RULES: RouteRule[] = [
   // print-only view through STAFF_ALLOWED_PATHS.
   { prefix: "/factory-deposit-orders/agents", roles: ["superadmin"] },
   { prefix: "/users", roles: ["superadmin"] },
+  // The owner's own profit split and savings funds.
+  { prefix: "/profit-split", roles: ["superadmin"] },
   { prefix: "/shipments/approvals", roles: ["superadmin"] },
   { prefix: "/imports", roles: ["superadmin", "manager"] },
   { prefix: "/fabric", roles: ["superadmin", "manager"] },
