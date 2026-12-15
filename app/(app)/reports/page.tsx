@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ClipboardList, Palette, TrendingUp, UserRound, CalendarCheck2, Database, Wallet, Phone, HandCoins, Truck, ReceiptText, History, PackagePlus, PackageCheck } from "lucide-react";
+import { ClipboardList, Palette, TrendingUp, UserRound, CalendarCheck2, Database, Wallet, Phone, HandCoins, Truck, ReceiptText, History, PackagePlus, PackageCheck, ScanLine } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { canAccessPath, type AppRole } from "@/lib/access-control";
 import { normalizeUserPermissionSettings, type UserPermissionSettings } from "@/lib/user-permissions";
@@ -89,6 +89,13 @@ const cards = [
     desc: "ສະຫຼຸບຈຳນວນເສື້ອ, ອໍເດີ້, ແລະ ຍອດຂາຍ ຕາມ admin",
     icon: UserRound,
     iconBg: "bg-violet-100 text-violet-700",
+  },
+  {
+    href: "/reports/production-scan",
+    title: "ລາຍງານຍອດວາງຜະລິດ",
+    desc: "ສະແກນ Barcode ໃບສັ່ງຜະລິດ ເພື່ອນັບຍອດວາງ Pattern ແລະ ວາງພ້ອມພິມ ໃຫ້ຝ່າຍຜະລິດ",
+    icon: ScanLine,
+    iconBg: "bg-sky-100 text-sky-700",
   },
   {
     href: "/reports/graphic-work",

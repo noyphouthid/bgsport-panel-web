@@ -82,6 +82,7 @@ export const APP_NAVIGATION: NavItem[] = [
       { type: "link", href: "/reports/data-export", label: "ລາຍງານດຶງຂໍ້ມູນ", icon: "FileSpreadsheet" },
       { type: "link", href: "/reports/admin-sales", label: "ລາຍງານຍອດຂາຍແອັດມິນ", icon: "FileSpreadsheet" },
       { type: "link", href: "/reports/agent-sales", label: "ຍອດຂາຍ-ຄ່າຄອມຕົວແທນ", icon: "FileSpreadsheet" },
+      { type: "link", href: "/reports/production-scan", label: "ລາຍງານຍອດວາງຜະລິດ", icon: "FileSpreadsheet" },
       { type: "link", href: "/reports/graphic-work", label: "ລາຍງານກຣາຟິກ", icon: "FileSpreadsheet" },
       { type: "link", href: "/reports/factory-imports", label: "ລາຍງານການນຳເຂົ້າສິນຄ້າ", icon: "FileSpreadsheet" },
       { type: "link", href: "/reports/shipped-orders", label: "ລາຍງານການຈັດສົ່ງສິນຄ້າ", icon: "FileSpreadsheet" },

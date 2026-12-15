@@ -73,6 +73,8 @@ const ROUTE_RULES: RouteRule[] = [
   { prefix: "/factory-receipts", roles: ["superadmin", "admin", "manager", "staff", "accountant"] },
   { prefix: "/shipments", roles: ["superadmin", "admin", "manager", "staff", "accountant"] },
   { prefix: "/change-requests", roles: ["superadmin", "admin", "manager", "staff", "accountant"] },
+  // Production workers scan their own sheets; managers review the monthly totals.
+  { prefix: "/reports/production-scan", roles: ["superadmin", "manager", "production"] },
   { prefix: "/reports/graphic-work", roles: ["superadmin", "manager"] },
   { prefix: "/reports/factory-imports", roles: ["superadmin", "manager", "accountant"] },
   { prefix: "/reports/shipped-orders", roles: ["superadmin", "manager", "accountant"] },
