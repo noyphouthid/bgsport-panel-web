@@ -70,6 +70,7 @@ export const ORDER_ACTIVITY_ACTION_LABELS: Record<string, string> = {
   cancel_shipment_approved: "ອະນຸມັດຍົກເລີກຈັດສົ່ງ",
   approve_shipment_delivery_request: "ອະນຸມັດສົ່ງມອບ",
   reject_shipment_delivery_request: "ປະຕິເສດສົ່ງມອບ",
+  cancel_shipment_delivery_approval: "ຍົກເລີກການອະນຸມັດສົ່ງມອບ",
 };
 
 const DETAIL_LABELS: Record<string, string> = {
