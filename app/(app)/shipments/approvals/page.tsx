@@ -4,9 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Swal from "sweetalert2";
 import toast from "react-hot-toast";
-import { CheckCircle2, ClipboardCheck, LoaderCircle, XCircle } from "lucide-react";
+import { CheckCircle2, ClipboardCheck, History, LoaderCircle, XCircle } from "lucide-react";
 import { supabase } from "@/lib/supabase";
-import { authenticatedFetch } from "@/lib/authenticated-fetch";
 import type { AppRole } from "@/lib/access-control";
 import {
   getShipmentAttachments,
@@ -16,27 +15,16 @@ import {
   type ShipmentDeliveryRequestRow,
   type ShipmentDeliveryStatus,
 } from "@/lib/shipment-delivery-requests";
-import { isTransportNoteDeposited, type TransportNoteRow } from "@/lib/transport-notes";
-
-type UserRow = {
-  id: string;
-  auth_user_id: string | null;
-  full_name: string;
-  role: AppRole;
-  is_active?: boolean;
-};
-
-type OrderRow = {
-  id: string;
-  order_code: string;
-  factory_bill_code: string | null;
-  status: "in_progress" | "completed";
-  shipment_status: "pending" | "shipped";
-  shipment_completed_at: string | null;
-  production_completed_at: string | null;
-  balance: number;
-  customer_paid_full_at: string | null;
-};
+import { isTransportNoteDeposited } from "@/lib/transport-notes";
+import {
+  fetchShipmentApprovalsViaApi,
+  formatDateTime,
+  formatMoney,
+  getErrorMessage,
+  type OrderRow,
+  type TransportNoteApprovalRow,
+  type UserRow,
+} from "./_lib";
 
 type LabelRow = {
   id: string;
@@ -45,61 +33,6 @@ type LabelRow = {
   received_at: string | null;
   shipped_at: string | null;
 };
-
-type TransportNoteApprovalRow = Pick<
-  TransportNoteRow,
-  "id" | "delivery_request_id" | "transport_deposited_at" | "transport_deposited_by" | "transport_deposit_receipt_id"
->;
-
-type ShipmentApprovalsApiPayload = {
-  ok?: boolean;
-  error?: string;
-  message?: string;
-  viewerRole?: AppRole | null;
-  viewerUserId?: string | null;
-  rows?: ShipmentDeliveryRequestRow[];
-  ordersById?: Record<string, OrderRow>;
-  usersById?: Record<string, UserRow>;
-  transportNotesByRequestId?: Record<string, TransportNoteApprovalRow>;
-};
-
-function formatDateTime(value: string | null) {
-  if (!value) return "-";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return value;
-  return d.toLocaleString("en-GB", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function formatMoney(value: number | null | undefined) {
-  return (Number(value) || 0).toLocaleString();
-}
-
-function getErrorMessage(error: unknown, fallback: string) {
-  if (error instanceof Error && error.message.trim()) return error.message;
-  if (error && typeof error === "object" && "message" in error) {
-    const message = String((error as { message?: unknown }).message || "").trim();
-    if (message) return message;
-  }
-  const raw = String(error ?? "").trim();
-  return raw && raw !== "[object Object]" ? raw : fallback;
-}
-
-async function fetchShipmentApprovalsViaApi(status: ShipmentDeliveryStatus | "all", signal: AbortSignal) {
-  const response = await authenticatedFetch(`/api/shipments/approvals?status=${encodeURIComponent(status)}`, { signal });
-
-  const payload = (await response.json().catch(() => ({}))) as ShipmentApprovalsApiPayload;
-  if (!response.ok) {
-    throw new Error(payload.message || payload.error || "load_shipment_approvals_failed");
-  }
-
-  return payload;
-}
 
 async function confirmAction({
   title,
@@ -597,9 +530,15 @@ export default function ShipmentApprovalsPage() {
           </h1>
           <div className="mt-2 text-sm font-medium text-slate-500">super admin ຈະອະນຸມັດສະເພາະລາຍການທີ່ຜ່ານການຢືນຢັນຝາກຂົນສົ່ງແລ້ວ ຫຼື ລາຍການຮັບເອງທີ່ຖືກສົ່ງເຂົ້າມາ.</div>
         </div>
-        <Link href="/shipments" className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 shadow-sm transition hover:bg-slate-50">
-          ກັບໄປໜ້າຈັດສົ່ງ
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/shipments/approvals/history" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 shadow-sm transition hover:bg-slate-50">
+            <History size={16} />
+            ປະຫວັດອະນຸມັດ
+          </Link>
+          <Link href="/shipments" className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 shadow-sm transition hover:bg-slate-50">
+            ກັບໄປໜ້າຈັດສົ່ງ
+          </Link>
+        </div>
       </div>
 
       {err ? (

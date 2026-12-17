@@ -20,6 +20,7 @@ export type NavigationIcon =
   | "ScanLine"
   | "PackageCheck"
   | "CheckCheck"
+  | "History"
   | "ClipboardCheck"
   | "Clock3"
   | "PiggyBank";
@@ -119,6 +120,7 @@ export const APP_NAVIGATION: NavItem[] = [
   { type: "link", href: "/shipments/deposits/scan", label: "ສະແກນຢືນຢັນຝາກ", icon: "ScanLine" },
   { type: "link", href: "/shipments/deposits", label: "ລາຍການຝາກສຳເລັດ", icon: "PackageCheck" },
   { type: "link", href: "/shipments/approvals", label: "ອະນຸມັດສົ່ງມອບ", icon: "CheckCheck" },
+  { type: "link", href: "/shipments/approvals/history", label: "ປະຫວັດອະນຸມັດສົ່ງມອບ", icon: "History" },
   { type: "link", href: "/shipments/orders", label: "ລາຍການອໍເດີຈັດສົ່ງ", icon: "ClipboardCheck" },
   { type: "link", href: "/change-requests", label: "ຄຳຂໍລໍຖ້າອະນຸມັດ", icon: "Clock3" },
 ];
