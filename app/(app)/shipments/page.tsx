@@ -6,9 +6,11 @@ import toast from "react-hot-toast";
 import { Banknote, PackageCheck, RotateCcw, ScanLine, Truck } from "lucide-react";
 import { ShipmentMediaPicker } from "./_components/shipment-media-picker";
 import { TransportBranchPicker } from "./_components/transport-branch-picker";
-import { TransportCodFields } from "./_components/transport-cod-fields";
+import { ShipmentPaymentFields } from "./_components/shipment-payment-fields";
 import { isPassengerBusTransport } from "@/lib/transport-notes";
 import { ensureTransportBranchCodeStorage } from "@/lib/transport-branch-code";
+import { buildShipmentPayment, getShipmentPaymentParts, getShipmentRecordMethods } from "@/lib/shipment-payment";
+import { getPaymentMethodsLabel } from "@/lib/shipped-order-report";
 import { ensureTransportCodStorage, validateTransportCod } from "@/lib/transport-cod";
 import { supabase } from "@/lib/supabase";
 import { canAccessPath, type AppRole } from "@/lib/access-control";
@@ -33,7 +35,7 @@ import {
   type ShipmentDeliveryMethod,
   type ShipmentDeliveryRequestRow,
 } from "@/lib/shipment-delivery-requests";
-import { buildFactoryDesignFallbackUrl, extractProductionMockupUrls, buildSafeStorageFileName, isImageFileName, toDisplayMediaUrl } from "@/lib/order-media";
+import { buildFactoryDesignFallbackUrl, extractProductionMockupUrls, buildSafeStorageFileName, toDisplayMediaUrl } from "@/lib/order-media";
 import { useUnsavedChangesGuard } from "@/lib/use-unsaved-changes-guard";
 import { MobileQrScanner } from "../_components/mobile-qr-scanner";
 
@@ -60,24 +62,22 @@ type ShipmentRow = {
   shipped_by: string;
   collected_amount: number;
   payment_method: PaymentMethod | null;
+  shipment_payments?: Array<{ payment_method: PaymentMethod }>;
 };
 
 type DepositVisualRow = {
   production_items: unknown;
-  transfer_slip_url: string | null;
 };
 
 type ShipmentVisualState = {
   orderImageUrl: string | null;
   designImageUrls: string[];
-  depositTransferSlipUrl: string | null;
   scheduledAt: string | null;
 };
 
 const EMPTY_SHIPMENT_VISUALS: ShipmentVisualState = {
   orderImageUrl: null,
   designImageUrls: [],
-  depositTransferSlipUrl: null,
   scheduledAt: null,
 };
 
@@ -118,8 +118,8 @@ export default function ShipmentsPage() {
   const [shippedBy, setShippedBy] = useState("");
   const [shippedAt, setShippedAt] = useState(() => toLocalDateTimeInputValue());
   const [paymentDate, setPaymentDate] = useState(() => toLocalDateTimeInputValue());
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("transfer");
-  const [paymentAmount, setPaymentAmount] = useState(0);
+  const [transferAmount, setTransferAmount] = useState(0);
+  const [cashAmount, setCashAmount] = useState(0);
   const [note, setNote] = useState("");
   const [cancelReason, setCancelReason] = useState("");
   const [active, setActive] = useState<ShipmentInfo | null>(null);
@@ -140,7 +140,6 @@ export default function ShipmentsPage() {
   const [transportProvince, setTransportProvince] = useState("");
   const [transportProviders, setTransportProviders] = useState<string[]>([]);
   const [transportChargeMode, setTransportChargeMode] = useState<TransportChargeMode>("destination");
-  const [transportCodEnabled, setTransportCodEnabled] = useState(false);
   const [transportCodAmount, setTransportCodAmount] = useState(0);
   const [shipmentVisuals, setShipmentVisuals] = useState<ShipmentVisualState>(EMPTY_SHIPMENT_VISUALS);
   const { confirmIfDirty, markClean, setDirty } = useUnsavedChangesGuard({ scopeRef: pageRef, enabled: Boolean(active) });
@@ -171,7 +170,7 @@ export default function ShipmentsPage() {
   const loadRecentShipments = async () => {
     const { data, error } = await supabase
       .from("shipment_records")
-      .select("id,order_id,shipped_at,shipped_by,collected_amount,payment_method")
+      .select("id,order_id,shipped_at,shipped_by,collected_amount,payment_method,shipment_payments(payment_method)")
       .order("shipped_at", { ascending: false })
       .limit(8);
 
@@ -223,7 +222,6 @@ export default function ShipmentsPage() {
     setTransportProvince("");
     setTransportProviders([]);
     setTransportChargeMode("destination");
-    setTransportCodEnabled(false);
     setTransportCodAmount(0);
     setShipmentVisuals(EMPTY_SHIPMENT_VISUALS);
   };
@@ -244,7 +242,6 @@ export default function ShipmentsPage() {
     setTransportProvince(request.transport_province || "");
     setTransportProviders(Array.isArray(request.transport_providers) ? request.transport_providers : []);
     setTransportChargeMode(request.transport_charge_mode === "origin" ? "origin" : "destination");
-    setTransportCodEnabled(request.transport_cod_enabled === true);
     setTransportCodAmount(request.transport_cod_enabled === true ? Number(request.transport_cod_amount) || 0 : 0);
     setTransferSlips(getShipmentAttachments(request, "transfer_slips"));
     setHandoffPhotos(getShipmentAttachments(request, "handoff_photos"));
@@ -367,7 +364,8 @@ export default function ShipmentsPage() {
         existingShipmentBy: existingShipmentData?.shipped_by || resolved.label.shipped_by || null,
       });
       setScanValue("");
-      setPaymentAmount(0);
+      setTransferAmount(0);
+      setCashAmount(0);
       setNote("");
       setCancelReason("");
       setShippedAt(toLocalDateTimeInputValue());
@@ -397,8 +395,9 @@ export default function ShipmentsPage() {
       if (latestRequest) {
         setDeliveryMethod(latestRequest.delivery_method);
         setShippedAt(toLocalDateTimeInputValue(new Date(latestRequest.delivery_scheduled_at)));
-        setPaymentAmount(Number(latestRequest.payment_amount) || 0);
-        setPaymentMethod(latestRequest.payment_method === "cash" ? "cash" : "transfer");
+        const paymentParts = getShipmentPaymentParts(latestRequest);
+        setTransferAmount(paymentParts.find((part) => part.method === "transfer")?.amount ?? 0);
+        setCashAmount(paymentParts.find((part) => part.method === "cash")?.amount ?? 0);
         setPaymentDate(
           latestRequest.payment_paid_at ? toLocalDateTimeInputValue(new Date(latestRequest.payment_paid_at)) : toLocalDateTimeInputValue()
         );
@@ -408,7 +407,7 @@ export default function ShipmentsPage() {
 
       const { data: depositData, error: depositError } = await supabase
         .from("factory_deposit_orders")
-        .select("production_items,transfer_slip_url")
+        .select("production_items")
         .eq("order_id", resolved.order.id)
         .order("created_at", { ascending: false })
         .limit(1)
@@ -427,7 +426,6 @@ export default function ShipmentsPage() {
       setShipmentVisuals({
         orderImageUrl,
         designImageUrls,
-        depositTransferSlipUrl: toDisplayMediaUrl(depositRow?.transfer_slip_url) || null,
         scheduledAt: latestRequest?.delivery_scheduled_at || null,
       });
 
@@ -451,11 +449,14 @@ export default function ShipmentsPage() {
   const requestSubmitted = activeRequest?.status === "submitted";
   const saveWillSubmit = deliveryMethod === "pickup";
 
+  const { amount: paymentAmount, method: paymentMethod, cashPart } = buildShipmentPayment(transferAmount, cashAmount);
+  const codAmount = deliveryMethod === "transport" ? transportCodAmount : 0;
+
   const saveDeliveryRequest = async () => {
     if (saving) return;
     const passengerBus = isPassengerBusTransport(transportProviders);
     const branchCode = passengerBus ? "" : transportBranchCode.trim();
-    const codEnabled = deliveryMethod === "transport" && transportCodEnabled;
+    const codEnabled = codAmount > 0;
     if (!active) {
       toast.error("ກະລຸນາສະແກນ QR ກ່ອນ");
       return;
@@ -485,12 +486,12 @@ export default function ShipmentsPage() {
       toast.error("ຈຳນວນເງິນເກີນຍອດຄ້າງຊຳລະ");
       return;
     }
-    if (paymentAmount > 0 && paymentMethod === "transfer" && transferSlips.length === 0) {
+    if (transferAmount > 0 && transferSlips.length === 0) {
       toast.error("ກະລຸນາແນບສະລິບການໂອນເງິນ");
       return;
     }
     if (deliveryMethod === "transport") {
-      const codError = validateTransportCod(codEnabled, transportCodAmount, Math.max(0, customerOutstanding - paymentAmount));
+      const codError = validateTransportCod(codEnabled, codAmount, Math.max(0, customerOutstanding - paymentAmount));
       if (codError) {
         toast.error(codError);
         return;
@@ -531,6 +532,15 @@ export default function ShipmentsPage() {
         }
         throw mediaSchemaError;
       }
+      if (cashPart !== null) {
+        const { error: splitSchemaError } = await supabase.from("shipment_delivery_requests").select("payment_cash_amount").limit(0);
+        if (splitSchemaError) {
+          if (["42703", "PGRST204"].includes(splitSchemaError.code)) {
+            throw new Error("ກະລຸນາອັບເດດຖານຂໍ້ມູນກ່ອນ (20261226_shipment_split_payment.sql)");
+          }
+          throw splitSchemaError;
+        }
+      }
       const uploadedSlips = await uploadAttachmentsIfNeeded(transferSlips, active.order.id, active.label.id, "transfer-slip");
       setTransferSlips(uploadedSlips);
       const uploadedPhotos = await uploadAttachmentsIfNeeded(handoffPhotos, active.order.id, active.label.id, "handoff");
@@ -552,7 +562,8 @@ export default function ShipmentsPage() {
         note: note.trim() || null,
         payment_outstanding_amount: customerOutstanding,
         payment_amount: paymentAmount,
-        payment_method: paymentAmount > 0 ? paymentMethod : null,
+        payment_method: paymentMethod,
+        ...(cashPart !== null || activeRequest?.payment_cash_amount !== undefined ? { payment_cash_amount: cashPart } : {}),
         payment_paid_at: paymentAmount > 0 ? paymentAtIso : null,
         transfer_slips: uploadedSlips,
         handoff_photos: uploadedPhotos,
@@ -573,7 +584,7 @@ export default function ShipmentsPage() {
         transport_province: deliveryMethod === "transport" ? transportProvince.trim() : null,
         transport_providers: deliveryMethod === "transport" ? transportProviders : [],
         transport_charge_mode: deliveryMethod === "transport" ? transportChargeMode : null,
-        ...(codEnabled || activeRequest?.transport_cod_enabled !== undefined ? { transport_cod_enabled: codEnabled, transport_cod_amount: codEnabled ? transportCodAmount : 0 } : {}),
+        ...(codEnabled || activeRequest?.transport_cod_enabled !== undefined ? { transport_cod_enabled: codEnabled, transport_cod_amount: codAmount } : {}),
         approved_at: null,
         approved_by_user_id: null,
         delivered_at: null,
@@ -631,7 +642,7 @@ export default function ShipmentsPage() {
             province: transportProvince.trim() || null,
             transporters: transportProviders,
             shipping_charge_mode: transportChargeMode,
-            ...(codEnabled || linkedTransportNote?.cod_enabled !== undefined ? { cod_enabled: codEnabled, cod_amount: codEnabled ? transportCodAmount : 0 } : {}),
+            ...(codEnabled || linkedTransportNote?.cod_enabled !== undefined ? { cod_enabled: codEnabled, cod_amount: codAmount } : {}),
             status: "saved",
             created_by_user_id: viewerUserId,
             updated_at: new Date().toISOString(),
@@ -1116,34 +1127,19 @@ export default function ShipmentsPage() {
                   </label>
                 </div>
 
-                {hasOutstandingBalance ? (
+                {hasOutstandingBalance || paymentAmount > 0 || codAmount > 0 ? (
                   <>
-                    <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                      <label className="text-sm font-bold text-slate-700">
-                        {deliveryMethod === "transport" ? "ຈຳນວນເງິນຄ້າງມັດຈຳທີ່ເກັບຕອນຝາກຂົນສົ່ງ" : "ຈຳນວນເງິນທີ່ຮັບຕອນນີ້"}
-                        <input
-                          type="number"
-                          min={0}
-                          max={customerOutstanding}
-                          value={paymentAmount}
-                          onChange={(e) => setPaymentAmount(Number(e.target.value))}
-                          disabled={requestSubmitted}
-                          className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900 outline-none focus:ring-2 focus:ring-orange-500"
-                        />
-                      </label>
-                      <label className="text-sm font-bold text-slate-700">
-                        ຮູບແບບການຊຳລະ
-                        <select
-                          value={paymentMethod}
-                          onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                          disabled={requestSubmitted}
-                          className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900 outline-none focus:ring-2 focus:ring-orange-500"
-                        >
-                          <option value="transfer">ໂອນເງິນ</option>
-                          <option value="cash">ເງິນສົດ</option>
-                        </select>
-                      </label>
-                    </div>
+                    <ShipmentPaymentFields
+                      outstanding={customerOutstanding}
+                      transfer={transferAmount}
+                      cash={cashAmount}
+                      cod={transportCodAmount}
+                      showCod={deliveryMethod === "transport"}
+                      disabled={requestSubmitted || saving || shipmentLocked}
+                      onTransferChange={(value) => { setTransferAmount(value); setDirty(true); }}
+                      onCashChange={(value) => { setCashAmount(value); setDirty(true); }}
+                      onCodChange={(value) => { setTransportCodAmount(value); setDirty(true); }}
+                    />
 
                     <label className="mt-4 block text-sm font-bold text-slate-700">
                       ວັນທີ/ເວລາຊຳລະ
@@ -1169,15 +1165,6 @@ export default function ShipmentsPage() {
                   disabled={requestSubmitted || saving || shipmentLocked}
                   onChange={(items) => { setTransferSlips(items); setDirty(true); }}
                 />
-                {transferSlips.length === 0 && shipmentVisuals.depositTransferSlipUrl ? (
-                  isImageFileName(shipmentVisuals.depositTransferSlipUrl) ? (
-                    renderClickableImage(shipmentVisuals.depositTransferSlipUrl, "deposit transfer slip", "mt-3 h-48 w-full rounded-2xl border border-slate-200 object-contain")
-                  ) : (
-                    <a href={shipmentVisuals.depositTransferSlipUrl} target="_blank" rel="noreferrer" className="mt-2 inline-flex text-xs font-bold text-sky-700 underline">
-                      ເປີດສະລິບຈາກໃບສັ່ງຜະລິດ
-                    </a>
-                  )
-                ) : null}
 
                 {deliveryMethod === "transport" ? (
                   <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -1224,17 +1211,6 @@ export default function ShipmentsPage() {
                           ຈ່າຍຕົ້ນທາງ
                         </label>
                       </div>
-                    </div>
-                    <div className="sm:col-span-2">
-                      <TransportCodFields
-                        enabled={transportCodEnabled}
-                        amount={transportCodAmount}
-                        disabled={requestSubmitted || saving || shipmentLocked}
-                        onChange={(enabled, amount) => {
-                          setTransportCodEnabled(enabled);
-                          setTransportCodAmount(enabled && !transportCodEnabled && !amount ? Math.max(0, customerOutstanding - paymentAmount) : amount);
-                        }}
-                      />
                     </div>
                   </div>
                 ) : null}
@@ -1328,7 +1304,7 @@ export default function ShipmentsPage() {
               <div className="mt-1 text-sm font-semibold text-slate-500">{shipment.shipped_by}</div>
               <div className="mt-3 text-sm font-black text-slate-900">{formatCurrency(shipment.collected_amount)}</div>
               <div className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">
-                {shipment.payment_method === "cash" ? "ເງິນສົດ" : shipment.payment_method === "transfer" ? "ໂອນເງິນ" : "ບໍ່ມີການຮັບເງິນ"}
+                {getPaymentMethodsLabel(getShipmentRecordMethods(shipment))}
               </div>
             </div>
           ))}

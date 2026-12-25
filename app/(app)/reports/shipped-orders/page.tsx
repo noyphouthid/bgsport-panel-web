@@ -18,6 +18,7 @@ import {
   type ShipmentRecordInput,
   type ShippedOrderReportRow,
 } from "@/lib/shipped-order-report";
+import { getShipmentRecordMethods } from "@/lib/shipment-payment";
 import { MonthFilter, PrefixFilter, buildMonthOptions, buildYearOptions, matchPrefix } from "../_lib";
 
 type ShipmentRecordRow = {
@@ -26,6 +27,7 @@ type ShipmentRecordRow = {
   shipped_by: string;
   collected_amount: number | null;
   payment_method: ShipmentPaymentMethod | null;
+  shipment_payments?: Array<{ payment_method: ShipmentPaymentMethod }>;
   orders: {
     order_code: string;
     factory_bill_code: string | null;
@@ -77,7 +79,7 @@ export default function ShippedOrdersReportPage() {
       const { data, error } = await fetchAllReportRows<ShipmentRecordRow>((from, to) =>
         supabase
           .from("shipment_records")
-          .select("order_id,shipped_at,shipped_by,collected_amount,payment_method,orders!inner(order_code,factory_bill_code,net_total,short_qty,long_qty,free_qty)")
+          .select("order_id,shipped_at,shipped_by,collected_amount,payment_method,shipment_payments(payment_method),orders!inner(order_code,factory_bill_code,net_total,short_qty,long_qty,free_qty)")
           .gte("shipped_at", start)
           .lt("shipped_at", endExclusive)
           .order("id", { ascending: true })
@@ -105,6 +107,7 @@ export default function ShippedOrdersReportPage() {
           netTotal: Number(item.orders.net_total) || 0,
           collectedAmount: Number(item.collected_amount) || 0,
           paymentMethod: item.payment_method,
+          paymentMethods: getShipmentRecordMethods(item),
         } satisfies ShipmentRecordInput];
       });
       setShipments(mergeShipmentsByOrder(records));

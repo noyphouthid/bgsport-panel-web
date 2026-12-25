@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Swal from "sweetalert2";
 import toast from "react-hot-toast";
 import { ChevronLeft, ChevronRight, History, LoaderCircle, Undo2 } from "lucide-react";
+import { describeShipmentPayment } from "@/lib/shipment-payment";
 import { supabase } from "@/lib/supabase";
 import type { AppRole } from "@/lib/access-control";
 import {
@@ -318,7 +319,7 @@ export default function ShipmentApprovalHistoryPage() {
                       </td>
                       <td className="p-4">
                         <div className="max-w-[340px] font-medium text-slate-600">
-                          ຮັບເງິນ: {formatMoney(row.payment_amount)}
+                          ຮັບເງິນ: {describeShipmentPayment(row) || formatMoney(row.payment_amount)}
                           {row.delivery_method === "transport" ? ` • ຜູ້ຮັບ: ${row.transport_receiver_name || "-"} / ${row.transport_receiver_phone || "-"}` : ""}
                         </div>
                         {row.delivery_method === "transport" ? (

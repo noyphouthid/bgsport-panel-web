@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
 import { Download, FileDown, Printer, Truck } from "lucide-react";
+import { getShipmentPaymentParts } from "@/lib/shipment-payment";
+import { getPaymentMethodsLabel } from "@/lib/shipped-order-report";
 import { supabase } from "@/lib/supabase";
 import { fetchAllReportRows, fetchReportRowsByIds } from "@/lib/report-query";
 import { getDeliveryMarketLocation, UNKNOWN_LOCATION } from "@/lib/customer-delivery-marketing";
@@ -188,9 +190,7 @@ export default function CustomerDeliveryReportPage() {
       fetchAllReportRows<ShipmentDeliveryRequestRow>((from, to) =>
         supabase
           .from("shipment_delivery_requests")
-          .select(
-            "id,request_no,order_id,qr_label_id,delivery_method,status,requested_by_user_id,delivery_scheduled_at,delivery_person_name,note,payment_outstanding_amount,payment_amount,payment_method,payment_paid_at,transport_receiver_name,transport_receiver_phone,transport_branch,transport_city,transport_province,transport_providers,transport_charge_mode,approved_at,approved_by_user_id,delivered_at,delivered_by_user_id,rejected_at,rejected_by_user_id,rejection_note,created_at,updated_at"
-          )
+          .select("*")
           .order("delivery_scheduled_at", { ascending: false })
           .order("id", { ascending: true })
           .range(from, to)
@@ -355,7 +355,7 @@ export default function CustomerDeliveryReportPage() {
         paid_amount: Number(row.payment_amount) || 0,
         outstanding_amount: Number(row.payment_outstanding_amount) || 0,
         payment_method:
-          row.payment_method === "cash" ? "ເງິນສົດ" : row.payment_method === "transfer" ? "ໂອນເງິນ" : "-",
+          Number(row.payment_amount) > 0 ? getPaymentMethodsLabel(getShipmentPaymentParts(row).map((part) => part.method)) : "-",
         payment_status: getPaymentStatusLabel(getPaymentStatus(row)),
         status: SHIPMENT_DELIVERY_STATUS_LABELS[row.status],
         requester: row.requested_by_name,
