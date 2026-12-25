@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import { ClipboardCheck, MessageCircleMore } from "lucide-react";
+import { getShipmentRecordMethods, type ShipmentPaymentMethod } from "@/lib/shipment-payment";
+import { getPaymentMethodsLabel } from "@/lib/shipped-order-report";
 import { supabase } from "@/lib/supabase";
 import { canAccessPath, type AppRole } from "@/lib/access-control";
 import {
@@ -23,7 +25,8 @@ type ShipmentRecordRow = {
   shipped_by: string;
   note: string | null;
   collected_amount: number | null;
-  payment_method: "cash" | "transfer" | null;
+  payment_method: ShipmentPaymentMethod | null;
+  shipment_payments?: Array<{ payment_method: ShipmentPaymentMethod }>;
 };
 
 type OrderRow = {
@@ -55,7 +58,7 @@ type ShippedOrderRow = {
   shippedBy: string;
   shipmentNote: string | null;
   collectedAmount: number;
-  paymentMethod: ShipmentRecordRow["payment_method"];
+  paymentMethods: ShipmentPaymentMethod[];
   orderCode: string;
   customerPhone: string | null;
   customerWhatsapp: string | null;
@@ -89,12 +92,6 @@ function formatDateTime(value: string | null) {
 
 function formatMoney(value: number) {
   return (Number(value) || 0).toLocaleString();
-}
-
-function getPaymentLabel(method: ShipmentRecordRow["payment_method"]) {
-  if (method === "cash") return "ເງິນສົດ";
-  if (method === "transfer") return "ໂອນເງິນ";
-  return "ບໍ່ມີການຮັບເງິນ";
 }
 
 function toLocalDateInputValue(date = new Date()) {
@@ -163,7 +160,7 @@ export default function ShipmentOrdersPage() {
 
     let shipmentQuery = supabase
       .from("shipment_records")
-      .select("id,order_id,shipped_at,shipped_by,note,collected_amount,payment_method")
+      .select("id,order_id,shipped_at,shipped_by,note,collected_amount,payment_method,shipment_payments(payment_method)")
       .order("shipped_at", { ascending: false });
 
     const fromDateUtc = getUtcIsoRangeForLocalDate(fromDate, "start");
@@ -221,7 +218,7 @@ export default function ShipmentOrdersPage() {
           shippedBy: shipment.shipped_by,
           shipmentNote: shipment.note,
           collectedAmount: Number(shipment.collected_amount) || 0,
-          paymentMethod: shipment.payment_method,
+          paymentMethods: getShipmentRecordMethods(shipment),
           orderCode: order.order_code,
           customerPhone: order.customer_phone,
           customerWhatsapp: order.customer_whatsapp,
@@ -242,8 +239,8 @@ export default function ShipmentOrdersPage() {
         const hasPhone = getWhatsappContactOptions(row.customerPhone, row.customerWhatsapp).length > 0;
         if (phoneFilter === "has_phone" && !hasPhone) return false;
         if (phoneFilter === "no_phone" && hasPhone) return false;
-        if (paymentFilter === "cash" && row.paymentMethod !== "cash") return false;
-        if (paymentFilter === "transfer" && row.paymentMethod !== "transfer") return false;
+        if (paymentFilter === "cash" && !row.paymentMethods.includes("cash")) return false;
+        if (paymentFilter === "transfer" && !row.paymentMethods.includes("transfer")) return false;
         if (paymentFilter === "none" && row.collectedAmount > 0) return false;
         if (!search) return true;
         return [
@@ -487,7 +484,7 @@ export default function ShipmentOrdersPage() {
                     </td>
                     <td className="p-4 font-medium text-slate-600">{row.fabricName}</td>
                     <td className="p-4 text-right font-bold text-emerald-700">{formatMoney(row.collectedAmount)}</td>
-                    <td className="p-4 text-slate-500">{getPaymentLabel(row.paymentMethod)}</td>
+                    <td className="p-4 text-slate-500">{getPaymentMethodsLabel(row.paymentMethods)}</td>
                     <td className="bg-rose-50/30 p-4 text-right font-bold text-rose-600">{formatMoney(row.balance)}</td>
                     <td className="max-w-48 truncate p-4 text-slate-500" title={row.shipmentNote ?? ""}>{row.shipmentNote?.trim() ? row.shipmentNote : "-"}</td>
                     <td className="p-4 text-center">{displayStatusBadge(row)}</td>

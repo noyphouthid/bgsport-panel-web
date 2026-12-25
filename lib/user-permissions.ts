@@ -21,6 +21,7 @@ const ACCESS_GROUPS: Record<string, string> = {
   "/factory-payments": "ການເງິນ",
   "/payroll": "ການເງິນ",
   "/profit-split": "ການເງິນ",
+  "/money": "ການເງິນ",
   "/users": "ຕັ້ງຄ່າ",
   "/imports": "ຕັ້ງຄ່າ",
   "/fabric": "ຕັ້ງຄ່າ",

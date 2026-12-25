@@ -96,6 +96,7 @@ export const APP_NAVIGATION: NavItem[] = [
   { type: "link", href: "/factory-payments", label: "ຊຳລະຄ່າໂຮງງານແບບກຸ່ມ", icon: "Wallet" },
   { type: "link", href: "/payroll/monthly-close", label: "ປິດຍອດເງິນເດືອນພະນັກງານ", icon: "Banknote" },
   { type: "link", href: "/profit-split", label: "ແບ່ງກຳໄລ", icon: "PiggyBank" },
+  { type: "link", href: "/money", label: "ຍອດເງິນສົດ-ເງິນໂອນ", icon: "Wallet" },
   {
     type: "group",
     label: "ຕັ້ງຄ່າ",
@@ -109,6 +110,7 @@ export const APP_NAVIGATION: NavItem[] = [
       { type: "link", href: "/settings/collars", label: "ລາຍການຄໍເສື້ອບວກເພີ່ມ", icon: "Settings2" },
       { type: "link", href: "/settings/production-collars", label: "ເພີ່ມຄໍເສື້ອ", icon: "Settings2" },
       { type: "link", href: "/settings/work-categories", label: "ປະເພດງານ", icon: "Settings2" },
+      { type: "link", href: "/settings/bank-accounts", label: "ບັນຊີເງິນສົດ-ທະນາຄານ", icon: "Banknote" },
     ],
   },
   { type: "link", href: "/inventory-qr", label: "ສ້າງ QR", icon: "QrCode" },

@@ -10,9 +10,11 @@ export type ShipmentRecordInput = {
   netTotal: number;
   collectedAmount: number;
   paymentMethod: ShipmentPaymentMethod | null;
+  /** Every method used, when one shipment was paid by both cash and transfer. */
+  paymentMethods?: ShipmentPaymentMethod[];
 };
 
-export type ShippedOrderReportRow = Omit<ShipmentRecordInput, "paymentMethod"> & {
+export type ShippedOrderReportRow = Omit<ShipmentRecordInput, "paymentMethod" | "paymentMethods"> & {
   paymentMethods: ShipmentPaymentMethod[];
 };
 
@@ -40,7 +42,7 @@ export function mergeShipmentsByOrder(records: readonly ShipmentRecordInput[]) {
   const byOrder = new Map<string, ShippedOrderReportRow>();
   for (const record of records) {
     const current = byOrder.get(record.orderId);
-    const method = record.paymentMethod;
+    const methods = record.collectedAmount > 0 ? record.paymentMethods ?? (record.paymentMethod ? [record.paymentMethod] : []) : [];
     if (!current) {
       byOrder.set(record.orderId, {
         orderId: record.orderId,
@@ -51,7 +53,7 @@ export function mergeShipmentsByOrder(records: readonly ShipmentRecordInput[]) {
         shirts: record.shirts,
         netTotal: record.netTotal,
         collectedAmount: record.collectedAmount,
-        paymentMethods: method && record.collectedAmount > 0 ? [method] : [],
+        paymentMethods: [...methods],
       });
       continue;
     }
@@ -61,7 +63,7 @@ export function mergeShipmentsByOrder(records: readonly ShipmentRecordInput[]) {
       current.shippedBy = record.shippedBy;
     }
     current.collectedAmount += record.collectedAmount;
-    if (method && record.collectedAmount > 0 && !current.paymentMethods.includes(method)) current.paymentMethods.push(method);
+    for (const method of methods) if (!current.paymentMethods.includes(method)) current.paymentMethods.push(method);
   }
   return [...byOrder.values()].sort((a, b) => new Date(b.shippedAt).getTime() - new Date(a.shippedAt).getTime());
 }

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Swal from "sweetalert2";
 import toast from "react-hot-toast";
 import { CheckCircle2, ClipboardCheck, History, LoaderCircle, XCircle } from "lucide-react";
+import { describeShipmentPayment, getShipmentPaymentParts } from "@/lib/shipment-payment";
 import { supabase } from "@/lib/supabase";
 import type { AppRole } from "@/lib/access-control";
 import {
@@ -239,23 +240,25 @@ export default function ShipmentApprovalsPage() {
     const paymentAtIso = request.payment_paid_at || approvedAtIso;
 
     if (paymentAmount > 0) {
-      const { error: shipmentPaymentError } = await supabase.from("shipment_payments").insert({
+      // One row per method, so cash and transfer stay separate in the money reports.
+      const paymentParts = getShipmentPaymentParts(request);
+      const { error: shipmentPaymentError } = await supabase.from("shipment_payments").insert(paymentParts.map((part) => ({
         shipment_id: shipmentId,
         order_id: request.order_id,
-        amount: paymentAmount,
-        payment_method: request.payment_method || "transfer",
+        amount: part.amount,
+        payment_method: part.method,
         paid_at: paymentAtIso,
         note: request.note || null,
-      });
+      })));
       if (shipmentPaymentError) throw shipmentPaymentError;
 
-      const { error: paymentTransactionError } = await supabase.from("payment_transactions").insert({
+      const { error: paymentTransactionError } = await supabase.from("payment_transactions").insert(paymentParts.map((part) => ({
         shipment_id: shipmentId,
         order_id: request.order_id,
-        amount: paymentAmount,
+        amount: part.amount,
         paid_at: paymentAtIso,
         note: request.note || null,
-      });
+      })));
       if (paymentTransactionError) throw paymentTransactionError;
     }
 
@@ -654,6 +657,12 @@ export default function ShipmentApprovalsPage() {
                             ? `ຮັບເງິນ: ${formatMoney(row.payment_amount)} / ຄ້າງ: ${formatMoney(row.payment_outstanding_amount)}`
                             : `ຜູ້ຮັບ: ${row.transport_receiver_name || "-"} / ເບີ: ${row.transport_receiver_phone || "-"}`}
                         </div>
+                        {Number(row.payment_amount) > 0 ? (
+                          <div className="mt-1 text-xs font-bold text-emerald-700">ຮັບແລ້ວ: {describeShipmentPayment(row)}</div>
+                        ) : null}
+                        {row.transport_cod_enabled ? (
+                          <div className="mt-1 text-xs font-bold text-amber-700">ເກັບ COD: {formatMoney(row.transport_cod_amount)}</div>
+                        ) : null}
                         {row.delivery_method === "transport" ? (
                           <div className="mt-1 text-xs text-slate-500">
                             {row.transport_providers.join(", ") || "-"} {row.transport_branch ? `• ${row.transport_branch}` : ""}

@@ -66,6 +66,8 @@ export type ShipmentDeliveryRequestRow = {
   payment_outstanding_amount: number;
   payment_amount: number;
   payment_method: "cash" | "transfer" | null;
+  /** Cash part of payment_amount; set only when paid by both cash and transfer. */
+  payment_cash_amount?: number | null;
   payment_paid_at: string | null;
   transfer_slip_path: string | null;
   transfer_slip_url: string | null;

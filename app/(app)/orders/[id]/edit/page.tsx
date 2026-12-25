@@ -42,6 +42,8 @@ import {
 } from "@/lib/order-media";
 import { getMissingOrderCollarFieldsMessage, isMissingOrderCollarFieldsError } from "@/lib/order-collar-fields";
 import { canEditWithPermissions, normalizeUserPermissionSettings, type UserPermissionSettings } from "@/lib/user-permissions";
+import { authenticatedFetch } from "@/lib/authenticated-fetch";
+import type { ReceivingAccount } from "@/lib/money-accounts";
 
 type OrderDetail = {
   id: string;
@@ -327,6 +329,10 @@ export default function EditOrderPage() {
   const [customerPayAmount, setCustomerPayAmount] = useState(0);
   const [customerPayNote, setCustomerPayNote] = useState("");
   const [customerPayDate, setCustomerPayDate] = useState(() => new Date().toISOString().slice(0, 10));
+  // Optional: which cash or bank account the payment went into. "" = not said.
+  // Kept apart from the payment itself, so the payment saves exactly as before.
+  const [customerPayAccountId, setCustomerPayAccountId] = useState("");
+  const [receivingAccounts, setReceivingAccounts] = useState<ReceivingAccount[] | null>(null);
 
   const [showFactoryPayModal, setShowFactoryPayModal] = useState(false);
   const [factoryPayAmount, setFactoryPayAmount] = useState(0);
@@ -1340,13 +1346,42 @@ export default function EditOrderPage() {
     }
   };
 
+  const openCustomerPayModal = () => {
+    setShowCustomerPayModal(true);
+    if (receivingAccounts) return;
+    // Without the money-account migrations or access the picker just stays hidden.
+    void authenticatedFetch("/api/money/receiving-accounts")
+      .then(async (response) => (response.ok ? ((await response.json()) as { accounts?: ReceivingAccount[] }).accounts ?? [] : []))
+      .catch(() => [])
+      .then(setReceivingAccounts);
+  };
+
+  const tagCustomerPayment = async (paymentId: string, accountId: string) => {
+    try {
+      const response = await authenticatedFetch("/api/money/tags", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sourceKeys: [`payment:${paymentId}`], accountId }),
+      });
+      if (!response.ok) throw new Error();
+    } catch {
+      toast("ບັນທຶກການຊຳລະແລ້ວ ແຕ່ບັນທຶກບັນຊີທີ່ຮັບເງິນບໍ່ສຳເລັດ");
+    }
+  };
+
   const handleAddCustomerPayment = async () => {
     if (!order || isReadOnlyAdmin) return;
     if (customerPayAmount <= 0) return alert("ຈຳນວນເງິນຕ້ອງຫຼາຍກວ່າ 0");
     if (customerPayAmount > customerOutstanding) return alert("ຈຳນວນເງິນເກີນຍອດຄ້າງຊຳລະ");
 
     const paidAtIso = dateInputToIso(customerPayDate) || new Date().toISOString();
+    const accountId = customerPayAccountId;
+    // An id is only chosen here when an account was picked, to tag the payment.
+    // randomUUID needs a secure context; without it the payment saves untagged.
+    const paymentId = accountId && typeof globalThis.crypto?.randomUUID === "function" ? globalThis.crypto.randomUUID() : null;
+    if (accountId && !paymentId) toast("ບັນທຶກບັນຊີທີ່ຮັບເງິນບໍ່ໄດ້ໃນບຣາວເຊີນີ້ ກະລຸນາລະບຸໃນໜ້າ ຍອດເງິນ");
     const { error: insertError } = await supabase.from("payment_transactions").insert({
+      ...(paymentId ? { id: paymentId } : {}),
       order_id: orderId,
       amount: customerPayAmount,
       paid_at: paidAtIso,
@@ -1356,6 +1391,8 @@ export default function EditOrderPage() {
       setErr(insertError.message);
       return;
     }
+    // Never blocks or undoes the payment: a failure only shows a notice.
+    if (paymentId) void tagCustomerPayment(paymentId, accountId);
 
     const nextReceived = customerReceived + customerPayAmount;
     const nextOutstanding = Math.max(0, customerBillTotal - nextReceived);
@@ -1373,6 +1410,7 @@ export default function EditOrderPage() {
     setCustomerPayAmount(0);
     setCustomerPayNote("");
     setCustomerPayDate(new Date().toISOString().slice(0, 10));
+    setCustomerPayAccountId("");
     await reloadAll();
   };
 
@@ -2364,7 +2402,7 @@ export default function EditOrderPage() {
           <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div className="mb-2 flex items-center justify-between border-b pb-2 border-slate-100">
               <div className="font-black text-slate-900">ປະຫວັດການຊຳລະຂອງລູກຄ້າ</div>
-              {!isReadOnlyAdmin && !isAgentViewer ? <button onClick={() => setShowCustomerPayModal(true)} className="rounded bg-blue-600 px-3 py-1.5 text-xs font-black text-white hover:bg-blue-700">ຮັບເງິນຊຳລະ</button> : null}
+              {!isReadOnlyAdmin && !isAgentViewer ? <button onClick={openCustomerPayModal} className="rounded bg-blue-600 px-3 py-1.5 text-xs font-black text-white hover:bg-blue-700">ຮັບເງິນຊຳລະ</button> : null}
             </div>
             <div className="space-y-2">
               {customerPayments.length === 0 ? <div className="text-sm text-slate-800 py-2 font-medium">ບໍ່ມີລາຍການ.</div> : customerPayments.map((p) => {
@@ -2544,6 +2582,18 @@ export default function EditOrderPage() {
             <input type="date" value={customerPayDate} onChange={(e) => setCustomerPayDate(e.target.value)} className="w-full rounded border border-slate-300 px-3 py-2 text-sm text-slate-900 font-bold" />
             <input type="number" value={customerPayAmount} onChange={(e) => setCustomerPayAmount(Number(e.target.value))} className="w-full rounded border border-slate-300 px-3 py-2 text-sm text-slate-900 font-black" placeholder="ຈຳນວນເງິນ" />
             <input value={customerPayNote} onChange={(e) => setCustomerPayNote(e.target.value)} className="w-full rounded border border-slate-300 px-3 py-2 text-sm text-slate-900 font-medium" placeholder="ໝາຍເຫດ" />
+            {receivingAccounts && receivingAccounts.length > 0 && (
+              <label className="block text-xs font-bold text-slate-600">ຮັບເຂົ້າບັນຊີ (ບໍ່ບັງຄັບ)
+                <select value={customerPayAccountId} onChange={(e) => setCustomerPayAccountId(e.target.value)} className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm font-bold text-slate-900">
+                  <option value="">ບໍ່ລະບຸ</option>
+                  {receivingAccounts.map((account) => (
+                    <option key={account.id} value={account.id}>
+                      {account.kind === "cash" ? "ເງິນສົດ" : "ເງິນໂອນ"} · {account.name}{account.kind === "bank" && account.bank_name && account.bank_name !== account.name ? ` (${account.bank_name})` : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <div className="flex justify-end gap-2 pt-2">
               <button onClick={() => setShowCustomerPayModal(false)} className="rounded border border-slate-400 px-4 py-2 text-sm font-bold text-slate-800 hover:bg-slate-50">ຍົກເລີກ</button>
               <button onClick={handleAddCustomerPayment} className="rounded bg-green-600 px-4 py-2 text-sm font-bold text-white hover:bg-green-700">ຢືນຢັນ</button>
