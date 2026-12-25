@@ -80,7 +80,8 @@ export type AgentCommissionPayout = {
   created_at: string;
 };
 
-// Where an order stands for payout: settled, ready to settle, or waiting for the deposit scan.
+// Where an order stands for payout: settled or ready to settle. "waiting" is no longer
+// produced (commission is payable right away) but kept for older responses.
 export type AgentOrderPayoutState = "settled" | "ready" | "waiting";
 
 export function agentPayoutError(message: string) {

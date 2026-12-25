@@ -41,19 +41,13 @@ export async function GET(req: NextRequest) {
     agents = result.data || [];
   }
   const orders = data || [];
-  // Payout state per order: settled, ready (deposit scanned) or waiting for the scan.
+  // Payout state per order: settled, or ready right away (no production or deposit scan needed).
   const ids = orders.map(order => order.id);
-  const [settled, deposited] = await Promise.all([
-    fetchReportRowsByIds<{ order_id: string }>(ids, batch => db.from("agent_commission_payout_items").select("order_id").in("order_id", batch)),
-    fetchReportRowsByIds<{ order_id: string }>(ids, batch => db.from("transport_notes").select("order_id")
-      .in("order_id", batch).or("transport_deposited_at.not.is.null,transport_deposit_receipt_id.not.is.null")),
-  ]);
-  const stateError = settled.error || deposited.error;
-  if (stateError) return NextResponse.json({ error: agentPayoutError(stateError.message) }, { status: 500, headers });
+  const settled = await fetchReportRowsByIds<{ order_id: string }>(ids, batch => db.from("agent_commission_payout_items").select("order_id").in("order_id", batch));
+  if (settled.error) return NextResponse.json({ error: agentPayoutError(settled.error.message) }, { status: 500, headers });
   const settledIds = new Set((settled.data || []).map(row => row.order_id));
-  const depositedIds = new Set((deposited.data || []).map(row => row.order_id));
   const payoutStates: Record<string, AgentOrderPayoutState> = Object.fromEntries(orders.map(order => [
-    order.id, settledIds.has(order.id) ? "settled" : depositedIds.has(order.id) ? "ready" : "waiting",
+    order.id, settledIds.has(order.id) ? "settled" : "ready",
   ]));
   return NextResponse.json({ orders, summary: summarizeAgentSales(orders), agents, payoutStates, ownOnly: actor.role === "agent" }, { headers });
 }

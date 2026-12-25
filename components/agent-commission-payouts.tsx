@@ -25,7 +25,7 @@ async function readJson(response: Response) {
 }
 
 // Commission that was not settled yet carries over across months. An agent can be
-// paid once the orders whose deposit was scanned add up to the minimum payout.
+// paid as soon as their unsettled orders add up to the minimum payout.
 export function AgentCommissionPayouts({ ownOnly, agentId, agentNames, agentList, onSettled }: {
   ownOnly: boolean;
   agentId: string;
@@ -140,8 +140,8 @@ export function AgentCommissionPayouts({ ownOnly, agentId, agentNames, agentList
   if (!data) return <p role="status" className="mb-4 py-4 text-center text-sm text-slate-500">ກຳລັງໂຫຼດຍອດຄ້າງຕັດ...</p>;
 
   const balances = [...data.balances]
-    .filter(row => row.ready_lak > 0 || row.waiting_lak > 0)
-    .sort((a, b) => b.ready_lak - a.ready_lak || b.waiting_lak - a.waiting_lak);
+    .filter(row => row.ready_lak > 0)
+    .sort((a, b) => b.ready_lak - a.ready_lak);
   const history = showAllHistory ? data.payouts : data.payouts.slice(0, 10);
   const rateFor = (id: string) => data.agentRates[id] ?? data.defaultRateLak;
   const rateAgents = agentList.filter(agent => !agentId || agent.id === agentId);
@@ -151,7 +151,7 @@ export function AgentCommissionPayouts({ ownOnly, agentId, agentNames, agentList
       <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="text-base font-black">ຕັດຍອດຄ່າຄອມ (ສະສົມທຸກເດືອນ)</h3>
-          <p className="mt-1 text-xs text-slate-500">ນັບສະເພາະອໍເດີທີ່ສະແກນຢືນຢັນຝາກແລ້ວ · ຍອດທີ່ຍັງບໍ່ຕັດ ຈະຍົກໄປລວມກັບເດືອນຕໍ່ໄປ ຈົນເຖິງຍອດຂັ້ນຕ່ຳຈຶ່ງຖອນໄດ້</p>
+          <p className="mt-1 text-xs text-slate-500">ນັບທຸກອໍເດີທີ່ຍັງບໍ່ຕັດຍອດ ບໍ່ຕ້ອງລໍຖ້າຜະລິດ ຫຼື ສົ່ງເຄື່ອງ · ຍອດທີ່ຍັງບໍ່ຕັດ ຈະຍົກໄປລວມກັບເດືອນຕໍ່ໄປ ຈົນເຖິງຍອດຂັ້ນຕ່ຳຈຶ່ງຖອນໄດ້</p>
         </div>
         <div className="rounded-xl bg-white px-3 py-2 text-sm shadow-sm">
           {editingMin === null ? (
@@ -174,7 +174,7 @@ export function AgentCommissionPayouts({ ownOnly, agentId, agentNames, agentList
       <div className="min-w-0 max-w-full overflow-x-auto rounded-xl bg-white">
         <table className="w-full whitespace-nowrap text-left text-sm">
           <thead className="bg-slate-50 text-xs text-slate-600"><tr>
-            {[...(!ownOnly ? ["ຕົວແທນ"] : []), "ພ້ອມຕັດຍອດ (ກີບ)", "ອໍເດີ", "ລໍຖ້າສະແກນຝາກ (ກີບ)", "ສະຖານະ", ...(data.canSettle ? [""] : [])].map(label => <th key={label || "action"} className="px-3 py-3">{label}</th>)}
+            {[...(!ownOnly ? ["ຕົວແທນ"] : []), "ພ້ອມຕັດຍອດ (ກີບ)", "ອໍເດີ", "ສະຖານະ", ...(data.canSettle ? [""] : [])].map(label => <th key={label || "action"} className="px-3 py-3">{label}</th>)}
           </tr></thead>
           <tbody>
             {balances.map(balance => {
@@ -184,7 +184,6 @@ export function AgentCommissionPayouts({ ownOnly, agentId, agentNames, agentList
                   {!ownOnly && <td className="px-3 py-3 font-bold">{name(balance.agent_user_id)}</td>}
                   <td className="px-3 py-3 font-black text-emerald-700">{number(balance.ready_lak)}</td>
                   <td className="px-3 py-3">{number(balance.ready_orders)}</td>
-                  <td className="px-3 py-3 text-amber-700">{number(balance.waiting_lak)}{balance.waiting_orders ? ` (${number(balance.waiting_orders)} ອໍເດີ)` : ""}</td>
                   <td className="px-3 py-3">
                     {reached
                       ? <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-black text-emerald-800">ເຖິງຂັ້ນຕ່ຳ ຖອນໄດ້</span>
@@ -198,7 +197,7 @@ export function AgentCommissionPayouts({ ownOnly, agentId, agentNames, agentList
                 </tr>
               );
             })}
-            {!balances.length && <tr><td colSpan={6} className="p-6 text-center text-slate-500">ບໍ່ມີຄ່າຄອມຄ້າງຕັດຍອດ</td></tr>}
+            {!balances.length && <tr><td colSpan={5} className="p-6 text-center text-slate-500">ບໍ່ມີຄ່າຄອມຄ້າງຕັດຍອດ</td></tr>}
           </tbody>
         </table>
       </div>
