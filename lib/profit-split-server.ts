@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { buildPayrollExpenseRows, fetchPayrollExpenseRuns } from "@/lib/payroll-expenses";
+import { buildPayrollExpenseRows, buildPaySlipExpenseRows, fetchPayrollExpenseRuns, fetchPaySlipExpenses } from "@/lib/payroll-expenses";
 import { countsTowardProfit, type ProfitRecognitionFields } from "@/lib/profit-recognition";
 import { fetchAllReportRows } from "@/lib/report-query";
 import { PROFIT_SPLIT_SLIP_BUCKET, SLIP_MAX_BYTES, SLIP_TYPES, monthTimestampRange, type NetProfitBreakdown } from "@/lib/profit-split";
@@ -16,7 +16,7 @@ const isMissingTable = (message: string | undefined) => /Could not find the tabl
  */
 export async function computeMonthNetProfit(db: SupabaseClient, monthKey: string): Promise<{ breakdown: NetProfitBreakdown; warnings: string[] }> {
   const { start, endExclusive } = monthTimestampRange(monthKey);
-  const [orders, expenses, payroll] = await Promise.all([
+  const [orders, expenses, payroll, paySlips] = await Promise.all([
     fetchAllReportRows<OrderProfitRow>((from, to) => db
       .from("orders")
       .select("id,net_total,factory_cost,profit_recognized_at,exclude_profit")
@@ -33,8 +33,10 @@ export async function computeMonthNetProfit(db: SupabaseClient, monthKey: string
       .order("id")
       .range(from, to)),
     fetchPayrollExpenseRuns(db),
+    fetchPaySlipExpenses(db, "server"),
   ]);
   if (orders.error) throw new Error(orders.error.message);
+  if (paySlips.error) throw new Error(paySlips.error.message);
 
   const warnings: string[] = [];
   if (expenses.error && !isMissingTable(expenses.error.message)) throw new Error(expenses.error.message);
@@ -46,7 +48,7 @@ export async function computeMonthNetProfit(db: SupabaseClient, monthKey: string
   const recognized = counted.reduce((sum, order) => sum + (Number(order.net_total) || 0) - (Number(order.factory_cost) || 0), 0);
   const manualExpense = (expenses.data ?? []).reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
   // Payroll rows are dated by their payment date, as the income-expense report dates them.
-  const payrollExpense = buildPayrollExpenseRows(payroll.data ?? [])
+  const payrollExpense = [...buildPayrollExpenseRows(payroll.data ?? []), ...buildPaySlipExpenseRows(paySlips.data ?? [])]
     .filter((row) => row.occurredAt.slice(0, 7) === monthKey)
     .reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
 
@@ -61,6 +63,24 @@ export async function computeMonthNetProfit(db: SupabaseClient, monthKey: string
     },
     warnings,
   };
+}
+
+/**
+ * Whether a month's salaries are done: closed in the old payroll, or paid with
+ * slips, no draft left and every active employee paid. Null when unknown.
+ */
+export async function isPayrollDone(db: SupabaseClient, monthKey: string): Promise<boolean | null> {
+  const old = await db.from("payroll_months").select("status").eq("month_key", monthKey).maybeSingle();
+  if (!old.error && old.data?.status === "closed") return true;
+  const [paid, drafts, employees] = await Promise.all([
+    db.from("hr_pay_lines").select("employee_id").eq("month_key", monthKey).eq("paid", true).is("cancelled_at", null),
+    db.from("hr_pay_slips").select("id").eq("month_key", monthKey).eq("status", "draft").limit(1),
+    db.from("hr_employees").select("id,start_date,end_date").eq("is_active", true),
+  ]);
+  if (paid.error || drafts.error || employees.error) return old.error ? null : false;
+  const ids = new Set(paid.data.map((row) => row.employee_id));
+  const worked = employees.data.filter((row) => (row.start_date ?? "").slice(0, 7) <= monthKey && (!row.end_date || row.end_date.slice(0, 7) >= monthKey));
+  return ids.size > 0 && !drafts.data.length && worked.every((row) => ids.has(row.id));
 }
 
 /** A slip image from a multipart form, or null when none was sent. */

@@ -67,7 +67,6 @@ const ROUTE_RULES: RouteRule[] = [
   { prefix: "/fabric", roles: ["superadmin", "manager"] },
   { prefix: "/order-code-types", roles: ["superadmin", "manager"] },
   { prefix: "/settings", roles: ["superadmin", "manager"] },
-  { prefix: "/payroll", roles: ["superadmin", "manager", "accountant"] },
   { prefix: "/payments", roles: ["superadmin", "manager", "accountant"] },
   { prefix: "/factory-payments", roles: ["superadmin", "manager", "accountant"] },
   { prefix: "/design-queue", roles: ["superadmin", "admin", "manager", "staff", "graphic"] },
@@ -96,7 +95,6 @@ const ROUTE_RULES: RouteRule[] = [
   { prefix: "/reports/order-status-payments", roles: ["superadmin", "manager", "accountant"] },
   { prefix: "/reports/orders", roles: ["superadmin", "manager", "accountant"] },
   { prefix: "/reports/factory-payments", roles: ["superadmin", "manager", "accountant"] },
-  { prefix: "/reports/payroll", roles: ["superadmin", "manager", "accountant"] },
   { prefix: "/reports/sale-admin", roles: ["superadmin", "manager", "accountant"] },
   { prefix: "/reports", roles: ["superadmin", "admin", "manager", "accountant"] },
   { prefix: "/quotations", roles: ["superadmin", "admin", "manager", "staff"] },
@@ -134,6 +132,12 @@ export function canAccessPath(pathname: string, role: AppRole, permissionSetting
     if (!allowed) return false;
     const key = findAccessPermissionKey(normalizedPath);
     return !key || getAccessPermissionMode(permissionSettings, key) !== "deny";
+  }
+  // Salaries and personal documents: an accountant only once a superadmin
+  // grants the page, and no other role even with an override.
+  if (matchesPrefix(normalizedPath, "/personnel")) {
+    const key = findAccessPermissionKey(normalizedPath);
+    return role === "accountant" && !!key && getAccessPermissionMode(permissionSettings, key) === "allow";
   }
   if (matchesPrefix(normalizedPath, "/shirt-catalog") && !["admin", "manager", "staff", "graphic"].includes(role)) return false;
   const accessKey = findAccessPermissionKey(normalizedPath);

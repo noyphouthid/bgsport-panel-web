@@ -48,3 +48,43 @@ export function buildPayrollExpenseRows(runs: readonly PayrollExpenseRun[]) {
     isManual: false,
   })));
 }
+
+export type PaySlipExpense = {
+  slip_id: string; pr_no: string; month_key: string; pay_date: string; paid_by_name: string | null;
+  pay_method: "cash" | "transfer"; people: number; amount: number;
+};
+
+/**
+ * Pay slips from /personnel/payroll. The browser goes through a permission
+ * checked function; the service role reads the view. Before the migration is
+ * run there are no slips, so a missing object means no rows.
+ */
+export async function fetchPaySlipExpenses(client: Pick<SupabaseClient, "from" | "rpc">, source: "browser" | "server") {
+  const query = () => (source === "browser" ? client.rpc("hr_payroll_expenses").select("*") : client.from("hr_payroll_expense_v").select("*"));
+  const result = await fetchAllReportRows((from, to) => query()
+    .order("pay_date", { ascending: false }).order("slip_id").order("pay_method")
+    .range(from, to) as unknown as PromiseLike<{ data: PaySlipExpense[] | null; error: { message: string } | null }>);
+  if (result.error && /hr_payroll_expense/.test(result.error.message) && /does not exist|Could not find/.test(result.error.message)) return { data: [], error: null };
+  return result;
+}
+
+// One row per slip and pay method; who was paid is on the slip itself.
+export function buildPaySlipExpenseRows(slips: readonly PaySlipExpense[]) {
+  return slips.filter((slip) => Number(slip.amount) > 0).map((slip) => ({
+    id: `payslip-${slip.slip_id}-${slip.pay_method}`,
+    entryType: "expense" as const,
+    source: "payroll" as const,
+    occurredAt: `${slip.pay_date}T00:00:00`,
+    category: "ຄ່າພະນັກງານ",
+    title: `ໃບຈ່າຍເງິນເດືອນ ${slip.pr_no}`,
+    amount: Number(slip.amount),
+    paymentMethod: slip.pay_method,
+    referenceCode: slip.pr_no,
+    note: `${slip.month_key} • ${slip.people} ຄົນ`,
+    orderCode: null,
+    customerPhone: null,
+    factoryBillCode: null,
+    createdByName: slip.paid_by_name || null,
+    isManual: false,
+  }));
+}

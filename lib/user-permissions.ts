@@ -19,7 +19,7 @@ const ACCESS_GROUPS: Record<string, string> = {
   "/reports": "ລາຍງານ",
   "/payments": "ການເງິນ",
   "/factory-payments": "ການເງິນ",
-  "/payroll": "ການເງິນ",
+  "/personnel": "ບຸກຄະລາກອນ (superadmin ແລະ accountant ເທົ່ານັ້ນ)",
   "/profit-split": "ການເງິນ",
   "/money": "ການເງິນ",
   "/users": "ຕັ້ງຄ່າ",

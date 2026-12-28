@@ -277,7 +277,7 @@ export function isSourceKey(value: unknown): value is string {
 
 const UUID_PART = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const MONTH_PART = "[1-9][0-9]{3}-(0[1-9]|1[0-2])";
-const OUTFLOW_KEY = new RegExp(`^((factory|commission|expense):${UUID_PART}|payroll:${MONTH_PART}|profit-split:${MONTH_PART}:${UUID_PART})$`);
+const OUTFLOW_KEY = new RegExp(`^((factory|commission|expense):${UUID_PART}|payroll:${MONTH_PART}|payslip:${UUID_PART}:(cash|transfer)|profit-split:${MONTH_PART}:${UUID_PART})$`);
 
 /** A money-out row id from money_outflow_v, e.g. factory:<uuid> or payroll:2026-11. */
 export function isOutflowKey(value: unknown): value is string {
