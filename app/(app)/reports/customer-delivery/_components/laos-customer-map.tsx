@@ -52,7 +52,7 @@ export function LaosCustomerMap({ rows, onProvinceFilter, periodLabel = "" }: {
 
   return (
     <section aria-label="ແຜນທີ່ລູກຄ້າຕາມແຂວງ" className="overflow-hidden rounded-2xl border border-sky-100 bg-white">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-sky-100 bg-gradient-to-r from-sky-50 to-white p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-sky-100 bg-sky-50 p-4">
         <div>
           <h3 className="flex items-center gap-2 text-base font-black text-slate-900"><MapPinned size={20} className="text-sky-600" /> ແຜນທີ່ລູກຄ້າທົ່ວປະເທດລາວ</h3>
           <p className="mt-1 text-xs font-medium text-slate-500">ສີເຂັ້ມ = ຈຳນວນຫຼາຍ • ແຕະແຂວງເພື່ອເບິ່ງລາຍລະອຽດ • ອີງຕົວກອງຂອງລາຍງານ</p>
@@ -83,7 +83,7 @@ export function LaosCustomerMap({ rows, onProvinceFilter, periodLabel = "" }: {
               <button type="button" aria-label="ກັບຂະໜາດແຜນທີ່ເດີມ" onClick={() => setZoom(1)} className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-700"><RotateCcw size={16} /></button>
             </div>
           </div>
-          <div className="max-h-[660px] overflow-auto p-2">
+          <div className="max-h-[860px] overflow-auto p-2">
             <svg ref={svgRef} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1050" role="group" aria-label={`ແຜນທີ່ລາວ: ຈຳນວນ${metricLabel}ຕາມແຂວງ`} style={{ width: `${zoom * 100}%`, height: "auto", display: "block", fontFamily: '"Noto Sans Lao", "Lao Sangam MN", sans-serif' }}>
               <title>ແຜນທີ່{metricLabel}ຕາມແຂວງ — BG SPORT</title>
               <desc>{periodLabel} • ອໍເດີສົ່ງມອບແລ້ວຕາມຕົວກອງລາຍງານ. ລູກຄ້ານັບຕາມເບີໂທບໍ່ຊ້ຳໃນແຕ່ລະແຂວງ.</desc>
