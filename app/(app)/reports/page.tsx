@@ -51,7 +51,7 @@ const cards = [
   {
     href: "/reports/customer-delivery",
     title: "ລາຍງານຈັດສົ່ງລູກຄ້າ",
-    desc: "ສະຫຼຸບຄຳຂໍຈັດສົ່ງ, ຜູ້ຮັບ, ຍອດເງິນ ແລະ ສະຖານະສົ່ງມອບ",
+    desc: "ວິເຄາະກຸ່ມລູກຄ້າ, ພື້ນທີ່, ປະເພດງານ ແລະ ລາຍການຈັດສົ່ງ",
     icon: Truck,
     iconBg: "bg-sky-100 text-sky-700",
   },
