@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getActorFromAuthHeader } from "@/lib/admin-api-auth";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
-import { computeMonthNetProfit } from "@/lib/profit-split-server";
+import { computeMonthNetProfit, isPayrollDone } from "@/lib/profit-split-server";
 import {
   currentMonthKey,
   isMonthKey,
@@ -53,10 +53,10 @@ export async function GET(req: NextRequest) {
     const latest = await latestMonth(db);
     const blocker = monthBlocker(monthKey, latest);
     if (blocker) return fail(profitSplitError(blocker), 400);
-    const [{ breakdown, warnings }, salesClose, payrollMonth] = await Promise.all([
+    const [{ breakdown, warnings }, salesClose, payrollClosed] = await Promise.all([
       computeMonthNetProfit(db, monthKey),
       db.from("monthly_closings").select("status").eq("month_key", monthKey).maybeSingle(),
-      db.from("payroll_months").select("status").eq("month_key", monthKey).maybeSingle(),
+      isPayrollDone(db, monthKey),
     ]);
     return NextResponse.json({
       monthKey,
@@ -66,7 +66,7 @@ export async function GET(req: NextRequest) {
       isCurrentMonth: monthKey === currentMonthKey(),
       // null when the table or row is missing: shown as "not closed".
       salesClosed: salesClose.error ? null : salesClose.data?.status === "closed",
-      payrollClosed: payrollMonth.error ? null : payrollMonth.data?.status === "closed",
+      payrollClosed,
     }, { headers });
   } catch (error) {
     return fail(profitSplitError(error instanceof Error ? error.message : ""), 500);

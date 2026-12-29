@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ClipboardList, Palette, TrendingUp, UserRound, CalendarCheck2, Database, Wallet, Phone, HandCoins, Truck, ReceiptText, History, PackagePlus, PackageCheck, ScanLine } from "lucide-react";
+import { ClipboardList, Palette, TrendingUp, UserRound, CalendarCheck2, Database, Wallet, Phone, Truck, ReceiptText, History, PackagePlus, PackageCheck, ScanLine } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { canAccessPath, type AppRole } from "@/lib/access-control";
 import { normalizeUserPermissionSettings, type UserPermissionSettings } from "@/lib/user-permissions";
@@ -75,13 +75,6 @@ const cards = [
     desc: "ສະຫຼຸບຍອດຈ່າຍໂຮງງານ, batch ການຈ່າຍ ແລະ ຍອດຄ້າງຕາມອໍເດີ",
     icon: Wallet,
     iconBg: "bg-emerald-100 text-emerald-700",
-  },
-  {
-    href: "/reports/payroll",
-    title: "ລາຍງານເງິນເດືອນພະນັກງານ",
-    desc: "ສະຫຼຸບລາຍຮັບ, ລາຍການຫັກ, ເງິນສຸດທິ ແລະ ສະຖານະການຈ່າຍຂອງພະນັກງານ",
-    icon: HandCoins,
-    iconBg: "bg-orange-100 text-orange-700",
   },
   {
     href: "/reports/admin-sales",

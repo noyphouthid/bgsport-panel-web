@@ -27,7 +27,7 @@ import {
   TrendingUp,
   Wallet,
 } from "lucide-react";
-import { buildPayrollExpenseRows, fetchPayrollExpenseRuns } from "@/lib/payroll-expenses";
+import { buildPayrollExpenseRows, buildPaySlipExpenseRows, fetchPayrollExpenseRuns, fetchPaySlipExpenses } from "@/lib/payroll-expenses";
 import { payrollHistoryMigration } from "@/lib/payroll-history";
 import { fetchAllReportRows } from "@/lib/report-query";
 import { countsTowardProfit, profitDateKey, profitRecognitionError, type ProfitRecognitionFields } from "@/lib/profit-recognition";
@@ -338,7 +338,7 @@ export default function IncomeExpenseReportPage() {
     const { data: sessionData } = await supabase.auth.getSession();
     const authUserId = sessionData.session?.user.id || null;
 
-    const [paymentsResult, ordersResult, manualResult, payrollResult, viewerResult] = await Promise.all([
+    const [paymentsResult, ordersResult, manualResult, payrollResult, paySlipResult, viewerResult] = await Promise.all([
       supabase
         .from("payment_transactions")
         .select("id,order_id,amount,paid_at,note,created_at")
@@ -352,6 +352,7 @@ export default function IncomeExpenseReportPage() {
         .select("id,entry_type,entry_date,category,title,amount,payment_method,reference_code,note,created_by_name,created_at,updated_at")
         .order("entry_date", { ascending: false }),
       fetchPayrollExpenseRuns(supabase),
+      fetchPaySlipExpenses(supabase, "browser"),
       authUserId
         ? supabase.from("users").select("id,full_name").eq("auth_user_id", authUserId).maybeSingle()
         : Promise.resolve({ data: null, error: null }),
@@ -404,12 +405,13 @@ export default function IncomeExpenseReportPage() {
       payrollResult.error?.message.includes("relation \"public.payroll_runs\" does not exist") ||
       payrollResult.error?.message.includes("relation \"public.payroll_months\" does not exist");
 
-    if (payrollResult.error && !missingPayrollLedger) {
+    const payrollError = (missingPayrollLedger ? null : payrollResult.error) ?? paySlipResult.error;
+    if (payrollError) {
       setRows([]);
       setManualEntries([]);
       setOrders([]);
       setPayrollRows([]);
-      setErrorMessage(payrollResult.error.message);
+      setErrorMessage(payrollError.message);
       setLoading(false);
       return;
     }
@@ -475,7 +477,7 @@ export default function IncomeExpenseReportPage() {
     );
     setViewerUserId(viewerResult.data?.id ? String((viewerResult.data as ViewerRow).id) : null);
     setViewerName(String((viewerResult.data as ViewerRow | null)?.full_name || ""));
-    setPayrollRows(buildPayrollExpenseRows(payrollResult.data ?? []));
+    setPayrollRows([...buildPayrollExpenseRows(payrollResult.data ?? []), ...buildPaySlipExpenseRows(paySlipResult.data ?? [])]);
     setLedgerWarning(warnings.length > 0 ? warnings.join(" • ") : null);
     setLoading(false);
   };
