@@ -1,29 +1,56 @@
+import { resolveLaosDistrict } from "@/lib/laos-districts";
 import { resolveLaosProvince } from "@/lib/laos-provinces";
 
 export const BRANCH_PROVIDERS = {
   hal: {
+    company: "HAL",
     name: "HAL Express",
     transporter: "HAL Logistic",
     sourceUrl: "https://halexpress.la/branch",
   },
   anousith: {
+    company: "ANOUSITH",
     name: "Anousith Express",
     transporter: "Anousith Express",
     sourceUrl: "https://app.anousith.express/branches",
   },
   unitel: {
+    company: "UNITEL",
     name: "Unitel Logistic",
     transporter: "Unitel Logistic",
     sourceUrl: "https://unilogistic.besgroup.vn/lo/offices",
   },
+  // No carrier directory: branches are added in /settings/shipping-branches.
+  mixay: { company: "MIXAY", name: "Mixay Express", transporter: "Mixay Express", sourceUrl: "" },
+  bus: { company: "BUS", name: "ລົດໂດຍສານ", transporter: "ລົດໂດຍສານ", sourceUrl: "" },
 } as const;
-export type BranchProvider = keyof typeof BRANCH_PROVIDERS;
+/** A built-in key above, or the company key of a carrier added in settings. */
+export type BranchProvider = string;
+export type Carrier = {
+  id: BranchProvider;
+  /** Key in shipping_branches. */
+  company: string;
+  name: string;
+  /** Text saved on bills. */
+  transporter: string;
+  sourceUrl: string;
+  isActive: boolean;
+  isCustom: boolean;
+};
+export const BUILTIN_CARRIERS: Carrier[] = Object.entries(BRANCH_PROVIDERS).map(([id, carrier]) => ({ id, ...carrier, isActive: true, isCustom: false }));
 export type TransportBranch = {
   id: string;
   name: string;
   code: string;
   district: string;
   province: string;
+  /** Official codes and position, when the imported directory links them. */
+  districtCode?: string | null;
+  villageCode?: string | null;
+  /** Official village name, else the carrier's own text. */
+  village?: string;
+  lat?: number | null;
+  lon?: number | null;
 };
 export type TransportBranchDirectory = {
   provider: BranchProvider;
@@ -38,17 +65,19 @@ export type TransportAddress = {
   branchCode: string;
   city: string;
   province: string;
+  village: string;
+  villageCode: string;
   transporters: string[];
 };
-export function isBranchProvider(value: string): value is BranchProvider {
-  return value === "hal" || value === "anousith" || value === "unitel";
+export function isBranchProvider(value: string): value is keyof typeof BRANCH_PROVIDERS {
+  return Object.hasOwn(BRANCH_PROVIDERS, value);
 }
 export function branchProviderForTransporter(
   value: string,
 ): BranchProvider | null {
-  if (value === "HAL Logistic" || value === "HAL Express") return "hal";
-  if (value === "Unitel Logistic") return "unitel";
-  return value === "Anousith Express" ? "anousith" : null;
+  if (value === "HAL Express") return "hal";
+  const match = Object.entries(BRANCH_PROVIDERS).find(([, provider]) => provider.transporter === value);
+  return match ? match[0] : null;
 }
 const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" ? (value as Record<string, unknown>) : {};
@@ -92,18 +121,23 @@ export function normalizeTransportBranches(
           ? record(row.province).name
           : record(row.provinceID).provinceName,
     );
+    const province = resolveLaosProvince(rawProvince);
+    const rawDistrict = text(
+      provider === "unitel"
+        ? row.district
+        : provider === "hal"
+          ? record(row.district).name
+          : row.districtName,
+    );
     branches.set(id, {
       id,
       name,
       code: text(provider === "anousith" ? row.branch_code : row.code),
-      district: text(
-        provider === "unitel"
-          ? row.district
-          : provider === "hal"
-            ? record(row.district).name
-            : row.districtName,
-      ).replace(/^ເມືອງ\s*/, ""),
-      province: resolveLaosProvince(rawProvince)?.name ?? rawProvince,
+      // Without a Lao province (branches abroad) keep the carrier's own text.
+      district:
+        (province && resolveLaosDistrict(province.id, rawDistrict)?.name) ||
+        rawDistrict.replace(/^ເມືອງ\s*/, ""),
+      province: province?.name ?? rawProvince,
     });
   }
   return [...branches.values()].sort(
@@ -113,7 +147,7 @@ export function normalizeTransportBranches(
   );
 }
 export function addressForTransportBranch(
-  provider: BranchProvider,
+  transporter: string,
   branch: TransportBranch,
 ): TransportAddress {
   return {
@@ -121,7 +155,9 @@ export function addressForTransportBranch(
     branchCode: branch.code,
     city: branch.district,
     province: branch.province,
-    transporters: [BRANCH_PROVIDERS[provider].transporter],
+    village: "",
+    villageCode: "",
+    transporters: [transporter],
   };
 }
 

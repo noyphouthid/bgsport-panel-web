@@ -86,6 +86,8 @@ export type ShipmentDeliveryRequestRow = {
   transport_branch_code?: string | null;
   transport_city: string | null;
   transport_province: string | null;
+  transport_village?: string | null;
+  transport_village_code?: string | null;
   transport_providers: string[];
   transport_charge_mode: "origin" | "destination" | null;
   transport_cod_enabled?: boolean;

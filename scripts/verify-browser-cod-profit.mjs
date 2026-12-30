@@ -66,7 +66,7 @@ try {
   await expect(page.getByRole('table')).not.toContainText('RK26-10');
   await goto('/reports/monthly-close');await expect(monthProfit()).toContainText('150,000');
   await goto('/dashboard');await expect(page.getByText('ກຳໄລທັງໝົດ',{exact:true}).locator('..')).toContainText('150,000');
-  await goto('/reports/income-expense');await expect(page.getByText('ກຳໄລຂອງເດືອນ',{exact:true}).locator('../..')).toContainText('150,000');
+  await goto('/reports/income-expense');await expect(page.getByText('ກຳໄລຈາກອໍເດີ',{exact:true}).locator('..')).toContainText('150,000');
   await goto('/shipments/cod');
   await page.getByRole('row').filter({hasText:'RK26-10'}).getByRole('button',{name:'ຮັບຍອດ COD ແລ້ວ',exact:true}).click();
   await expect(page.getByRole('row').filter({hasText:'RK26-10'})).toContainText('QA Admin');assert.equal(receipts.length,1);
@@ -88,7 +88,7 @@ try {
   await expect(page.getByRole('table')).not.toContainText('RK26-10');
   await goto('/dashboard');await expect(page.getByText('ກຳໄລທັງໝົດ',{exact:true}).locator('..')).toContainText('550,000');
   await expect(page.getByText('ກຳໄລລວມ',{exact:true}).locator('..')).toContainText('550,000');
-  await goto('/reports/income-expense');await expect(page.getByText('ກຳໄລຂອງເດືອນ',{exact:true}).locator('../..')).toContainText('550,000');
+  await goto('/reports/income-expense');await expect(page.getByText('ກຳໄລຈາກອໍເດີ',{exact:true}).locator('..')).toContainText('550,000');
   // Channel totals remain exclusive and use the same recognition rules and filters.
   const paid={has_transport_cod:false,cod_pending_count:0,profit_recognized_at:'2026-11-03T03:00:00Z'};
   orders.splice(0,orders.length,

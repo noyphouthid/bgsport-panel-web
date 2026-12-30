@@ -10,6 +10,7 @@ import { TransportNotePreview } from "../_components/transport-note-preview";
 import { TransportCodFields } from "../_components/transport-cod-fields";
 import { ensureTransportBranchCodeStorage } from "@/lib/transport-branch-code";
 import { ensureTransportCodStorage, validateTransportCod } from "@/lib/transport-cod";
+import { hasTransportVillageStorage, TRANSPORT_VILLAGE_MIGRATION } from "@/lib/transport-village";
 import { supabase } from "@/lib/supabase";
 import { transportNoteFont } from "@/lib/transport-note-font";
 import type { AppRole } from "@/lib/access-control";
@@ -122,12 +123,8 @@ export default function TransportNotePage() {
       return;
     }
 
-    if (passengerBus && !form.branch.trim()) {
-      toast.error("ກະລຸນາປ້ອນບ່ອນຝາກລົງ");
-      return;
-    }
-    if (passengerBus && (!form.city.trim() || !form.province.trim())) {
-      toast.error("ກະລຸນາປ້ອນເມືອງ ແລະ ແຂວງຂອງບ່ອນສົ່ງ");
+    if (passengerBus && (!form.villageCode || !form.city.trim() || !form.province.trim())) {
+      toast.error("ກະລຸນາເລືອກແຂວງ, ເມືອງ ແລະ ບ້ານຂອງບ່ອນສົ່ງ");
       return;
     }
     const branchCode = passengerBus ? "" : form.branchCode.trim();
@@ -140,6 +137,8 @@ export default function TransportNotePage() {
     try {
       if (form.codEnabled) await ensureTransportCodStorage(supabase);
       if (branchCode) await ensureTransportBranchCodeStorage(supabase);
+      const wantsVillage = Boolean(form.villageCode) || currentNote?.village_code !== undefined;
+      const savesVillage = wantsVillage && await hasTransportVillageStorage(supabase);
       const payload = {
         note_no: currentNote?.note_no || buildTransportNoteNo(),
         source_type: currentNote?.source_type || "standalone",
@@ -151,6 +150,7 @@ export default function TransportNotePage() {
         ...(branchCode || currentNote?.branch_code !== undefined ? { branch_code: branchCode || null } : {}),
         city: form.city.trim() || null,
         province: form.province.trim() || null,
+        ...(savesVillage ? { village: form.village || null, village_code: form.villageCode || null } : {}),
         transporters: form.transporters,
         shipping_charge_mode: form.shippingChargeMode,
         ...(form.codEnabled || currentNote?.cod_enabled !== undefined ? { cod_enabled: form.codEnabled, cod_amount: form.codEnabled ? form.codAmount : 0 } : {}),
@@ -179,6 +179,7 @@ export default function TransportNotePage() {
       }
 
       toast.success(currentNote?.id ? "ອັບເດດໃບຝາກເຄື່ອງແລ້ວ" : "ບັນທຶກໃບຝາກເຄື່ອງແລ້ວ");
+      if (form.villageCode && !savesVillage) toast("ບັນທຶກບິນແລ້ວ ແຕ່ບໍ່ມີບ້ານ: ກະລຸນາອັບເດດຖານຂໍ້ມູນ (" + TRANSPORT_VILLAGE_MIGRATION + ")");
       markClean();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "ບັນທຶກໃບຝາກເຄື່ອງບໍ່ສຳເລັດ");
@@ -319,6 +320,7 @@ export default function TransportNotePage() {
                   branch_code: form.branchCode,
                   city: form.city,
                   province: form.province,
+                  village: form.village,
                   transporters: form.transporters,
                   shipping_charge_mode: form.shippingChargeMode,
                   cod_enabled: form.codEnabled,

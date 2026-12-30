@@ -65,6 +65,17 @@ let note = {
   status: "saved",
 };
 const directories = {
+  mixay: [],
+  bus: [
+    {
+      id: "b1",
+      name: "ສະຖານີລົດ ເມືອງລອງ",
+      code: "",
+      district: "ລອງ",
+      province: "ຫຼວງນ້ຳທາ",
+      districtCode: "0303",
+    },
+  ],
   hal: [
     {
       id: "h1",
@@ -86,7 +97,7 @@ const directories = {
       id: "u1",
       name: "ສູນການຕະຫຼາດ",
       code: "ATA01",
-      district: "ສາມະຄີໄຊ",
+      district: "ສາມັກຄີໄຊ",
       province: "ອັດຕະປື",
     },
   ],
@@ -215,23 +226,25 @@ try {
   });
   const page = await context.newPage();
   page.on("dialog", (d) => d.accept());
-  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("pageerror", (e) => {
+    errors.push(e.message);
+    console.error("pageerror:", page.url(), e.message.slice(0, 300));
+  });
   await page.goto(
     "http://localhost:3000/shipments/transport-note?id=" + note.id,
     { waitUntil: "networkidle" },
   );
   let picker = page.locator("[data-transport-branch-picker]");
   assert.equal(
-    await picker.getByLabel("ຝາກສາຂາ", { exact: true }).inputValue(),
-    note.branch,
+    await picker.getByLabel("ສາຂາ", { exact: true }).locator("option:checked").innerText(),
+    `${note.branch} · (ຂໍ້ມູນເດີມ)`,
     "Loading a directory does not change historical notes",
   );
   await page.getByRole("button", { name: "ອັບເດດ", exact: true }).click();
   await page.waitForTimeout(150);
   assert.equal(writes.at(-1).body.branch, note.branch);
-  await picker.getByLabel("ກັ່ນຕອງແຂວງ").selectOption("ວຽງຈັນ");
   await picker.getByLabel("ຄົ້ນຫາຊື່ ຫຼືລະຫັດສາຂາ").fill("HL02");
-  await picker.getByLabel(/^ສາຂາຂົນສົ່ງ/).selectOption("h2");
+  await picker.getByLabel("ສາຂາ", { exact: true }).selectOption("h2");
   assert.equal(
     await picker.getByLabel("ເມືອງ", { exact: true }).inputValue(),
     "ວັງວຽງ",
@@ -245,12 +258,11 @@ try {
     .getByLabel("ຝາກຂົນສົ່ງ", { exact: true })
     .selectOption("Anousith Express");
   assert.equal(
-    await picker.getByLabel("ຝາກສາຂາ", { exact: true }).inputValue(),
+    await picker.getByLabel("ສາຂາ", { exact: true }).inputValue(),
     "",
-    "Switching carrier clears the previous destination",
+    "Switching carrier clears the previous branch",
   );
-  assert.ok((await picker.innerText()).includes("ລາຍຊື່ທີ່ນຳເຂົ້າ"), "Anousith indicates the imported directory");
-  await picker.getByLabel(/^ສາຂາຂົນສົ່ງ/).selectOption("a1");
+  await picker.getByLabel("ສາຂາ", { exact: true }).selectOption("a1");
   await page.getByRole("button", { name: "ອັບເດດ", exact: true }).click();
   await page.waitForTimeout(200);
   const saved = writes.at(-1).body;
@@ -262,7 +274,7 @@ try {
   assert.ok((await preview.innerText()).includes("ລະຫັດສາຂາ: FCS-001"));
   const detailLines = await preview.locator("div").allInnerTexts();
   const branchLine = detailLines.findIndex((text) =>
-    text.startsWith("ຝາກສາຂາ:"),
+    text.startsWith("ສາຂາ:"),
   );
   assert.ok(
     branchLine >= 0 && detailLines[branchLine + 1].startsWith("ລະຫັດສາຂາ:"),
@@ -270,8 +282,8 @@ try {
   directories.anousith[0].code = "CHANGED-LATER";
   await page.reload({ waitUntil: "networkidle" });
   assert.equal(
-    await picker.getByLabel("ລະຫັດສາຂາ", { exact: true }).inputValue(),
-    "FCS-001",
+    await picker.getByLabel("ສາຂາ", { exact: true }).locator("option:checked").innerText(),
+    `${note.branch} · FCS-001 · (ຂໍ້ມູນເດີມ)`,
     "Saved branch codes remain snapshots after directory changes",
   );
   directories.anousith[0].code = "FCS-001";
@@ -298,20 +310,16 @@ try {
     .selectOption("HAL Logistic");
   await picker.getByRole("alert").waitFor();
   assert.ok((await picker.textContent()).includes("QA API unavailable"));
-  await picker.getByLabel("ຝາກສາຂາ", { exact: true }).fill("Manual branch");
-  await picker.getByLabel("ເມືອງ", { exact: true }).fill("Manual district");
-  await picker.getByLabel("ແຂວງ", { exact: true }).fill("Manual province");
+  await picker.getByLabel("ແຂວງ", { exact: true }).selectOption("ຈຳປາສັກ");
+  await picker.getByLabel("ເມືອງ", { exact: true }).selectOption("ໂພນທອງ");
   apiFails = false;
   await picker.getByRole("button", { name: "ລອງໃໝ່", exact: true }).click();
-  await picker.getByLabel(/^ສາຂາຂົນສົ່ງ/).waitFor();
-  assert.equal(
-    await picker.getByLabel("ຝາກສາຂາ", { exact: true }).inputValue(),
-    "Manual branch",
-  );
+  await picker.getByLabel("ສາຂາ", { exact: true }).locator('option[value="h1"]').waitFor({ state: "attached" });
   await picker
     .getByLabel("ຝາກຂົນສົ່ງ", { exact: true })
     .selectOption("Mixay Express");
-  assert.equal(await picker.getByLabel(/^ສາຂາຂົນສົ່ງ/).count(), 0);
+  await picker.getByText("ບໍ່ມີສາຂາ? ເພີ່ມໃນຕັ້ງຄ່າ").waitFor();
+  assert.equal(await picker.locator("input").count(), 2, "Only the two search boxes accept typing");
   await page.setViewportSize({ width: 390, height: 1000 });
   await page
     .getByRole("button", { name: "Close navigation", exact: true })
@@ -323,18 +331,18 @@ try {
   await picker
     .getByLabel("ຝາກຂົນສົ່ງ", { exact: true })
     .selectOption("HAL Logistic");
-  await picker.getByLabel(/^ສາຂາຂົນສົ່ງ/).selectOption("h1");
+  await picker.getByLabel("ສາຂາ", { exact: true }).selectOption("h1");
   await picker
     .getByLabel("ຝາກຂົນສົ່ງ", { exact: true })
     .selectOption("Unitel Logistic");
   assert.equal(
-    await picker.getByLabel("ລະຫັດສາຂາ", { exact: true }).inputValue(),
+    await picker.getByLabel("ສາຂາ", { exact: true }).inputValue(),
     "",
   );
-  await picker.getByLabel(/^ສາຂາຂົນສົ່ງ/).selectOption("u1");
+  await picker.getByLabel("ສາຂາ", { exact: true }).selectOption("u1");
   assert.equal(
     await picker.getByLabel("ເມືອງ", { exact: true }).inputValue(),
-    "ສາມະຄີໄຊ",
+    "ສາມັກຄີໄຊ",
   );
   assert.equal(
     await picker.getByLabel("ແຂວງ", { exact: true }).inputValue(),
@@ -346,8 +354,8 @@ try {
   assert.equal(writes.at(-1).body.branch_code, "ATA01");
   await page.reload({ waitUntil: "networkidle" });
   assert.equal(
-    await picker.getByLabel("ລະຫັດສາຂາ", { exact: true }).inputValue(),
-    "ATA01",
+    await picker.getByLabel("ສາຂາ", { exact: true }).inputValue(),
+    "u1",
   );
   assert.ok(
     (await page.locator("[data-transport-note-preview]").innerText()).includes(
@@ -384,7 +392,7 @@ try {
   await picker
     .getByLabel("ຝາກຂົນສົ່ງ", { exact: true })
     .selectOption("Unitel Logistic");
-  await picker.getByLabel(/^ສາຂາຂົນສົ່ງ/).selectOption("u1");
+  await picker.getByLabel("ສາຂາ", { exact: true }).selectOption("u1");
   assert.equal(
     await page.getByLabel("ຊື່ຜູ້ຮັບ", { exact: true }).inputValue(),
     "QA Receiver",
@@ -403,7 +411,7 @@ try {
   );
   assert.equal(delivery.transport_branch, directories.unitel[0].name);
   assert.equal(delivery.transport_branch_code, "ATA01");
-  assert.equal(delivery.transport_city, "ສາມະຄີໄຊ");
+  assert.equal(delivery.transport_city, "ສາມັກຄີໄຊ");
   assert.equal(delivery.transport_province, "ອັດຕະປື");
   assert.equal(writes.at(-1).table, "transport_notes");
   assert.equal(writes.at(-1).body.branch, delivery.transport_branch);
@@ -463,7 +471,7 @@ try {
     .locator(".note .details > div")
     .allTextContents();
   const branchIndex = printLines.findIndex((line) =>
-    line.startsWith("ຝາກສາຂາ:"),
+    line.startsWith("ສາຂາ:"),
   );
   assert.ok(printLines[branchIndex + 1].includes("ລະຫັດສາຂາ: VIC0603"));
   assert.equal(await popup.locator(".barcode-wrap svg").count(), 1);
@@ -488,29 +496,19 @@ try {
     { waitUntil: "networkidle" },
   );
   picker = page.locator("[data-transport-branch-picker]");
-  const apiCallsBeforeBus = apiCalls.length;
   await picker
     .getByLabel("ຝາກຂົນສົ່ງ", { exact: true })
     .selectOption("ລົດໂດຍສານ");
-  assert.equal(
-    await picker.getByLabel("ລະຫັດສາຂາ", { exact: true }).count(),
-    0,
-  );
-  assert.equal(await picker.getByLabel(/^ສາຂາຂົນສົ່ງ/).count(), 0);
   const writesBeforeEmptyBus = writes.length;
   await page.getByRole("button", { name: "ອັບເດດ", exact: true }).click();
-  await page.getByText("ກະລຸນາປ້ອນບ່ອນຝາກລົງ", { exact: true }).waitFor();
-  assert.equal(writes.length, writesBeforeEmptyBus);
-  await picker.getByLabel("ຝາກລົງ", { exact: true }).fill("ສະຖານີລົດ ເມືອງລອງ");
-  await page.getByRole("button", { name: "ອັບເດດ", exact: true }).click();
-  await page
-    .getByText("ກະລຸນາປ້ອນເມືອງ ແລະ ແຂວງຂອງບ່ອນສົ່ງ", { exact: true })
-    .waitFor();
+  await page.getByText("ກະລຸນາເລືອກແຂວງ, ເມືອງ ແລະ ບ້ານຂອງບ່ອນສົ່ງ", { exact: true }).waitFor();
   assert.equal(writes.length, writesBeforeEmptyBus);
   await page.getByPlaceholder("ລະບຸຊື່ຜູ້ຮັບ").fill("RK26-9087");
   await page.getByPlaceholder("20 xxxx xxxx").fill("+856 20 98 034 103");
-  await picker.getByLabel("ເມືອງ", { exact: true }).fill("ລອງ");
-  await picker.getByLabel("ແຂວງ", { exact: true }).fill("ຫຼວງນ້ຳທາ");
+  await picker.getByLabel("ແຂວງ", { exact: true }).selectOption("ຫຼວງນ້ຳທາ");
+  await picker.getByLabel("ເມືອງ", { exact: true }).selectOption("ລອງ");
+  await picker.getByLabel("ບ້ານ", { exact: true }).selectOption({ index: 1 });
+  await picker.getByLabel("ສາຂາ", { exact: true }).selectOption("b1");
   await page.getByRole("radio", { name: "ຈ່າຍຕົ້ນທາງ", exact: true }).check();
   await page.getByRole("button", { name: "ອັບເດດ", exact: true }).click();
   await page.waitForTimeout(200);
@@ -524,8 +522,8 @@ try {
   assert.equal(writes.at(-1).body.shipping_charge_mode, "origin");
   await page.reload({ waitUntil: "networkidle" });
   assert.equal(
-    await picker.getByLabel("ຝາກລົງ", { exact: true }).inputValue(),
-    "ສະຖານີລົດ ເມືອງລອງ",
+    await picker.getByLabel("ສາຂາ", { exact: true }).inputValue(),
+    "b1",
   );
   const busPreview = page.locator("[data-transport-note-preview]");
   assert.ok((await busPreview.innerText()).includes("ຄ່າຂົນສົ່ງ: ຈ່າຍຕົ້ນທາງ"));
@@ -544,7 +542,7 @@ try {
   const busPrintText = await busPopup.locator(".note").innerText();
   assert.ok(busPrintText.includes("RK26-9087"));
   assert.ok(busPrintText.includes("+856 20 98 034 103"));
-  assert.ok(busPrintText.includes("ຝາກລົງ: ສະຖານີລົດ ເມືອງລອງ"));
+  assert.ok(busPrintText.includes("ສາຂາ: ສະຖານີລົດ ເມືອງລອງ"));
   assert.equal(busPrintText.includes("ລະຫັດສາຂາ:"), false);
   assert.equal(busPrintText.includes("ຝາກຂົນສົ່ງ:"), false);
   await busPopup.close();
@@ -570,9 +568,10 @@ try {
   await page
     .getByLabel("ເບີຜູ້ຮັບ", { exact: true })
     .fill("+856 20 98 034 103");
-  await picker.getByLabel("ຝາກລົງ", { exact: true }).fill("ສະຖານີລົດ ເມືອງລອງ");
-  await picker.getByLabel("ເມືອງ", { exact: true }).fill("ລອງ");
-  await picker.getByLabel("ແຂວງ", { exact: true }).fill("ຫຼວງນ້ຳທາ");
+  await picker.getByLabel("ແຂວງ", { exact: true }).selectOption("ຫຼວງນ້ຳທາ");
+  await picker.getByLabel("ເມືອງ", { exact: true }).selectOption("ລອງ");
+  await picker.getByLabel("ບ້ານ", { exact: true }).selectOption({ index: 1 });
+  await picker.getByLabel("ສາຂາ", { exact: true }).selectOption("b1");
   await page.getByRole("radio", { name: "ຈ່າຍປາຍທາງ", exact: true }).check();
   const writesBeforeBusShipment = writes.length;
   await page
@@ -589,11 +588,7 @@ try {
   assert.equal(busRequest.transport_charge_mode, "destination");
   assert.deepEqual(writes.at(-1).body.transporters, ["ລົດໂດຍສານ"]);
   assert.equal(writes.at(-1).body.shipping_charge_mode, "destination");
-  assert.equal(
-    apiCalls.length,
-    apiCallsBeforeBus,
-    "Bus uses manual drop-off fields without calling carrier APIs",
-  );
+  assert.ok(busRequest.transport_village_code, "The bus bill keeps the chosen village");
   assert.deepEqual(errors, []);
   console.log(
     JSON.stringify({
@@ -605,11 +600,11 @@ try {
         "saved note snapshot",
         "carrier switch",
         "API failure and retry",
-        "Mixay manual",
+        "Mixay without typing",
         "mobile layout",
         "shipment linked note",
         "submitted lock",
-        "passenger bus: required drop-off location, both charge modes, saved/reopened/printed bills, linked shipment note, no carrier API",
+        "passenger bus: required village, both charge modes, saved/reopened/printed bills, linked shipment note",
         "Unitel selection, automatic code and address, standalone save and reload, shipment linked note",
         "branch-code persistence, preview ordering and reload",
         "printed branch code and barcode fit",
@@ -620,6 +615,11 @@ try {
       apiCalls,
     }),
   );
+} catch (error) {
+  const page = browser.contexts()[0]?.pages()[0];
+  console.error("page:", page?.url(), (await page?.locator("body").innerText().catch(() => ""))?.slice(0, 600));
+  if (process.env.SHOT_DIR) await page?.screenshot({ path: `${process.env.SHOT_DIR}/branches-page-fail.png` });
+  throw error;
 } finally {
   await browser.close();
 }

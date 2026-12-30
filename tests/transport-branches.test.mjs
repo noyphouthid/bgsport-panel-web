@@ -22,7 +22,11 @@ function compile(path, deps) {
   );
   return compiled.exports;
 }
+const districts = compile("../lib/laos-districts.ts", {
+  "@/lib/laos-provinces": provinces,
+});
 const branches = compile("../lib/transport-branches.ts", {
+  "@/lib/laos-districts": districts,
   "@/lib/laos-provinces": provinces,
 });
 const hal = {
@@ -78,7 +82,7 @@ test("Anousith normalizes geography without guessing missing districts, keeps ca
   assert.equal(data.find((b) => b.id === "b").province, "ວຽງຈັນ");
   assert.deepEqual(
     branches.addressForTransportBranch(
-      "anousith",
+      "Anousith Express",
       data.find((b) => b.id === "a"),
     ),
     {
@@ -86,6 +90,8 @@ test("Anousith normalizes geography without guessing missing districts, keeps ca
       branchCode: anousith.branch_code,
       city: "ມະຫາໄຊ",
       province: "ຄຳມ່ວນ",
+      village: "",
+      villageCode: "",
       transporters: ["Anousith Express"],
     },
   );
@@ -130,7 +136,7 @@ test("Unitel matches address suffixes against its geography and separates the br
       id: "107",
       code: "ATA01",
       name: "ສູນການຕະຫຼາດ",
-      district: "ສາມະຄີໄຊ",
+      district: "ສາມັກຄີໄຊ",
       province: "ອັດຕະປື",
     },
   );
@@ -150,14 +156,16 @@ test("Unitel matches address suffixes against its geography and separates the br
   assert.equal(branches.isBranchProvider("unitel"), true);
   assert.deepEqual(
     branches.addressForTransportBranch(
-      "unitel",
+      "Unitel Logistic",
       rows.find((row) => row.id === "107"),
     ),
     {
       branch: "ສູນການຕະຫຼາດ",
       branchCode: "ATA01",
-      city: "ສາມະຄີໄຊ",
+      city: "ສາມັກຄີໄຊ",
       province: "ອັດຕະປື",
+      village: "",
+      villageCode: "",
       transporters: ["Unitel Logistic"],
     },
   );
@@ -170,6 +178,8 @@ test("the route authenticates requests and rejects arbitrary providers before lo
   let authenticated = false,
     loads = 0;
   const { GET } = compile("../app/api/transport-branches/route.ts", {
+    "@/lib/laos-villages": { parseLaosVillages: () => new Map() },
+    "@/lib/data/laos-villages.json": {},
     "next/server": {
       NextResponse: {
         json: (body, init = {}) => ({
@@ -184,6 +194,9 @@ test("the route authenticates requests and rejects arbitrary providers before lo
         authenticated ? { profileId: "qa" } : null,
     },
     "@/lib/transport-branches": branches,
+    "@/lib/shipping-carriers": {
+      loadCarriers: async () => ({ carriers: [...branches.BUILTIN_CARRIERS, { id: "C-1", company: "C-1", name: "DHL" }], ready: true }),
+    },
     "@/lib/supabase-admin": { getSupabaseAdmin: () => ({ from: () => {} }) },
     "@/lib/shipping-branches": {
       loadImportedTransportBranches: async (client, provider) => {
@@ -223,4 +236,7 @@ test("the route authenticates requests and rejects arbitrary providers before lo
   assert.equal(unitel.body.source, "supabase");
   assert.equal(unitel.body.provider, "unitel");
   assert.equal(loads, 3);
+  assert.equal((await GET(request("C-1"))).body.provider, "C-1");
+  assert.equal((await GET(request("C-2"))).status, 400);
+  assert.equal(loads, 4);
 });

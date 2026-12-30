@@ -1,12 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import * as XLSX from "xlsx";
-import { Download, Lock, RefreshCcw, TrendingUp, Wallet, Boxes, Unlock, ReceiptText } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileSpreadsheet, FileText, Lock, Printer, RefreshCw, Unlock } from "lucide-react";
 import { fetchAllReportRows } from "@/lib/report-query";
 import { isProfitInPeriod, profitDateKey, profitRecognitionError, PROFIT_RECOGNITION_BASIS, type ProfitRecognitionFields } from "@/lib/profit-recognition";
 import { supabase } from "@/lib/supabase";
+import { Card, controlClass, Field, primaryClass, secondaryClass, Tag, tdClass, thClass } from "../../personnel/_components/ui";
+import { clampPage, PAGE_SIZE, Pager } from "../customer-delivery/_components/ui";
+import { formatMoney, Notice, ProfitStatement } from "../_components/profit-statement";
+import { exportReportDocumentAsPdf, openReportPrintWindow } from "../_lib";
 
 type OrderRow = ProfitRecognitionFields & {
   id: string;
@@ -48,9 +52,13 @@ function monthDateRange(year: number, month: number) {
   return { start, endDate };
 }
 
-function formatMoney(value: number) {
-  return `₭ ${Number(value || 0).toLocaleString("en-US")}`;
+const formatDay = (key: string) => key.split("-").reverse().join("/");
+
+function formatClosedAt(value: string) {
+  return new Date(value).toLocaleString("en-GB", { timeZone: "Asia/Vientiane", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
+
+const orderProfit = (row: OrderRow) => (Number(row.net_total) || 0) - (Number(row.factory_cost) || 0);
 
 export default function MonthlyClosePage() {
   const now = new Date();
@@ -62,6 +70,9 @@ export default function MonthlyClosePage() {
   const [viewerName, setViewerName] = useState("");
   const [viewerUserId, setViewerUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [ready, setReady] = useState(false);
+  const [requestedPage, setPage] = useState(0);
+  const [exportingPdf, setExportingPdf] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -130,10 +141,12 @@ export default function MonthlyClosePage() {
       setErrorMessage(profitRecognitionError(ordersResult.error));
       setOrders([]);
       setHistoryRows([]);
+      setReady(false);
       setLoading(false);
       return;
     }
 
+    setReady(true);
     if (historyResult.error) {
       const tableMissing = historyResult.error.message.includes("Could not find the table");
       setErrorMessage(
@@ -164,22 +177,17 @@ export default function MonthlyClosePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleMonthChange = (value: number) => {
-    setMonth(value);
-    const nextMonthKey = monthKeyOf(year, value);
-    setNotes(historyRows.find((item) => item.month_key === nextMonthKey)?.notes || "");
-  };
-
-  const handleYearChange = (value: number) => {
-    setYear(value);
-    const nextMonthKey = monthKeyOf(value, month);
-    setNotes(historyRows.find((item) => item.month_key === nextMonthKey)?.notes || "");
+  const selectPeriod = (nextYear: number, nextMonth: number) => {
+    setYear(nextYear);
+    setMonth(nextMonth);
+    setPage(0);
+    setNotes(historyRows.find((item) => item.month_key === monthKeyOf(nextYear, nextMonth))?.notes || "");
   };
 
   const handleCloseMonth = async () => {
     if (loading || errorMessage) return toast.error(errorMessage || "ກະລຸນາລໍຖ້າໂຫຼດຍອດກຳໄລ");
     if (filteredOrders.length === 0) {
-      toast.error("ບໍ່ມີອໍເດີ້ໃນເດືອນນີ້");
+      toast.error("ບໍ່ມີອໍເດີໃນເດືອນນີ້");
       return;
     }
 
@@ -281,312 +289,205 @@ export default function MonthlyClosePage() {
     XLSX.writeFile(wb, `monthly-close-${monthKey}.xlsx`);
   };
 
-  const exportPdf = () => {
-    const printWindow = window.open("", "_blank", "width=1200,height=900");
-    if (!printWindow) {
-      toast.error("ບໍ່ສາມາດເປີດໜ້າ PDF ໄດ້");
-      return;
-    }
-
-    const rowsHtml = filteredOrders
-      .map(
-        (row) => `
-          <tr>
-            <td>${profitDateKey(row.profit_recognized_at)}</td>
-            <td>${row.order_code}</td>
-            <td>${row.shipment_completed_at ? "ສົ່ງມອບສຳເລັດ" : "ຍັງບໍ່ສົ່ງມອບ"}</td>
-            <td style="text-align:right">${Number(row.net_total || 0).toLocaleString("en-US")}</td>
-            <td style="text-align:right">${Number(row.factory_cost || 0).toLocaleString("en-US")}</td>
-            <td style="text-align:right">${(Number(row.net_total || 0) - Number(row.factory_cost || 0)).toLocaleString("en-US")}</td>
-            <td style="text-align:right">${Number(row.balance || 0).toLocaleString("en-US")}</td>
-          </tr>
-        `
-      )
-      .join("");
-
-    printWindow.document.write(`
-      <html>
-        <head>
-          <title>monthly-close-${monthKey}</title>
-          <style>
-            body { font-family: Arial, sans-serif; padding: 24px; color: #0f172a; }
-            h1 { margin: 0 0 8px; font-size: 24px; }
-            p { margin: 0 0 16px; color: #475569; }
-            .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
-            .card { border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; }
-            .label { font-size: 12px; color: #64748b; margin-bottom: 8px; }
-            .value { font-size: 20px; font-weight: 700; }
-            table { width: 100%; border-collapse: collapse; margin-top: 12px; }
-            th, td { border: 1px solid #e2e8f0; padding: 10px; font-size: 12px; }
-            th { background: #f8fafc; text-align: left; }
-          </style>
-        </head>
-        <body>
-          <h1>ປິດຍອດຂາຍ-ກຳໄລປະຈໍາເດືອນ</h1>
-          <p>ເດືອນ ${monthKey}</p>
-          <div class="grid">
-            <div class="card"><div class="label">ຍອດຂາຍລວມ</div><div class="value">${formatMoney(summary.totalSales)}</div></div>
-            <div class="card"><div class="label">ກຳໄລໃນເດືອນ</div><div class="value">${formatMoney(summary.recognizedProfit)}</div></div>
-            <div class="card"><div class="label">ຈຳນວນອໍເດີ້</div><div class="value">${summary.totalOrders}</div></div>
-            <div class="card"><div class="label">ອໍເດີ້ຄ້າງຊຳລະ</div><div class="value">${summary.outstandingOrders}</div></div>
-          </div>
-          <table>
-            <thead>
-              <tr>
-                <th>ວັນຮັບຮູ້ກຳໄລ</th>
-                <th>ລະຫັດອໍເດີ້</th>
-                <th>ສະຖານະສົ່ງມອບ</th>
-                <th>ຍອດຂາຍ</th>
-                <th>ຕົ້ນທຶນ</th>
-                <th>ກຳໄລ</th>
-                <th>ຄ້າງຊຳລະ</th>
-              </tr>
-            </thead>
-            <tbody>${rowsHtml}</tbody>
-          </table>
-        </body>
-      </html>
-    `);
-    printWindow.document.close();
-    printWindow.focus();
-    printWindow.print();
+  const reportDocument = {
+    title: "ປິດຍອດຂາຍ-ກຳໄລປະຈໍາເດືອນ",
+    subtitle: `ໄລຍະ: ${formatDay(range.start)} – ${formatDay(range.endDate)}`,
+    summary: [
+      { label: "ຍອດຂາຍລວມ", value: formatMoney(summary.totalSales) },
+      { label: "ຕົ້ນທຶນລວມ", value: formatMoney(summary.totalCost) },
+      { label: "ກຳໄລໃນເດືອນ", value: formatMoney(summary.recognizedProfit) },
+      { label: "ອໍເດີຄ້າງຊຳລະ", value: `${summary.outstandingOrders} / ${summary.totalOrders}` },
+    ],
+    headers: ["ວັນຮັບຮູ້ກຳໄລ", "ລະຫັດອໍເດີ", "ສະຖານະ", "ຍອດຂາຍ", "ຕົ້ນທຶນ", "ກຳໄລ", "ຄ້າງຮັບ"],
+    rows: filteredOrders.map((row) => [
+      formatDay(profitDateKey(row.profit_recognized_at)),
+      row.order_code,
+      row.shipment_completed_at ? "ສົ່ງມອບສຳເລັດ" : "ຍັງບໍ່ສົ່ງມອບ",
+      formatMoney(row.net_total),
+      formatMoney(row.factory_cost),
+      formatMoney(orderProfit(row)),
+      formatMoney(row.balance),
+    ]),
   };
 
-  const yearOptions = Array.from({ length: 6 }, (_, index) => now.getFullYear() - 3 + index);
+  const handlePrint = () => {
+    if (!openReportPrintWindow(reportDocument)) toast.error("ບໍ່ສາມາດເປີດໜ້າພິມໄດ້");
+  };
+
+  const handleExportPdf = async () => {
+    setExportingPdf(true);
+    try {
+      await exportReportDocumentAsPdf(reportDocument, `monthly-close-${monthKey}.pdf`);
+    } catch {
+      toast.error("ສ້າງ PDF ບໍ່ສຳເລັດ");
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
+  const yearOptions = [...new Set([
+    ...Array.from({ length: 6 }, (_, index) => now.getFullYear() - 3 + index),
+    ...historyRows.map((row) => Number(row.month_key.slice(0, 4))),
+  ])].sort((a, b) => a - b);
+  const stepMonth = (step: number) => {
+    const next = new Date(year, month - 1 + step, 1);
+    return { year: next.getFullYear(), month: next.getMonth() + 1 };
+  };
+  const [previousMonth, nextMonth] = [stepMonth(-1), stepMonth(1)];
+  const isClosed = currentClosing?.status === "closed";
+  const usesCurrentBasis = currentClosing?.summary_snapshot?.recognition_basis === PROFIT_RECOGNITION_BASIS;
+  // Orders can still be edited after closing, so say so when the saved figures no longer match.
+  const changedSinceClose = ready && isClosed && usesCurrentBasis && (
+    Math.round(Number(currentClosing.total_profit)) !== Math.round(summary.totalProfit) ||
+    Math.round(Number(currentClosing.total_sales)) !== Math.round(summary.totalSales) ||
+    Number(currentClosing.total_orders) !== summary.totalOrders
+  );
+  const page = clampPage(requestedPage, filteredOrders.length);
+  const margin = summary.totalSales ? (summary.totalProfit / summary.totalSales) * 100 : 0;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+    <div className="space-y-5 text-[var(--theme-foreground)]">
+      <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-black text-slate-900">ປິດຍອດຂາຍ-ກຳໄລປະຈໍາເດືອນ</h1>
-          <p className="mt-1 text-sm font-medium text-slate-500">
-            ສ່ວນນີ້ແມ່ນສຳລັບ `ຍອດຂາຍ / ກຳໄລ / ຈຳນວນອໍເດີ້` ແລະ ປະຫວັດການປິດຍອດຝັ່ງຂາຍ
-          </p>
+          <h1 className="text-2xl font-bold">ປິດຍອດຂາຍ-ກຳໄລປະຈໍາເດືອນ</h1>
+          <p className="mt-1 text-sm text-slate-500">ກວດຍອດຂາຍ ແລະ ກຳໄລຂອງເດືອນ ແລ້ວບັນທຶກປິດຍອດ</p>
         </div>
-
-        <div className="flex flex-col gap-3 sm:flex-row">
-          <select
-            aria-label="ເດືອນ"
-            value={month}
-            onChange={(event) => handleMonthChange(Number(event.target.value))}
-            className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 outline-none focus:border-blue-400"
-          >
-            {Array.from({ length: 12 }, (_, index) => index + 1).map((value) => (
-              <option key={value} value={value}>
-                ເດືອນ {value}
-              </option>
-            ))}
-          </select>
-
-          <select
-            aria-label="ປີ"
-            value={year}
-            onChange={(event) => handleYearChange(Number(event.target.value))}
-            className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 outline-none focus:border-blue-400"
-          >
-            {yearOptions.map((value) => (
-              <option key={value} value={value}>
-                {value}
-              </option>
-            ))}
-          </select>
-
-          <button
-            onClick={() => void loadPage()}
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-black text-slate-700 hover:bg-slate-50"
-          >
-            <RefreshCcw size={16} />
-            ໂຫຼດຄືນ
-          </button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => void loadPage()} disabled={loading} className={secondaryClass}><RefreshCw size={16} className={loading ? "motion-safe:animate-spin" : ""} />ໂຫຼດຄືນ</button>
+          <button type="button" onClick={handlePrint} disabled={!filteredOrders.length} className={secondaryClass}><Printer size={16} />ພິມ</button>
+          <button type="button" onClick={() => void handleExportPdf()} disabled={exportingPdf || !filteredOrders.length} className={secondaryClass}><FileText size={16} />{exportingPdf ? "ກຳລັງສ້າງ..." : "PDF"}</button>
+          <button type="button" onClick={exportExcel} disabled={!filteredOrders.length} className={secondaryClass}><FileSpreadsheet size={16} />Excel</button>
         </div>
+      </header>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" aria-label="ເດືອນກ່ອນ" disabled={!yearOptions.includes(previousMonth.year)} onClick={() => selectPeriod(previousMonth.year, previousMonth.month)} className={`${secondaryClass} !px-3`}><ChevronLeft size={18} /></button>
+        <select aria-label="ເດືອນ" value={month} onChange={(event) => selectPeriod(year, Number(event.target.value))} className={`${controlClass} !w-auto font-bold`}>
+          {Array.from({ length: 12 }, (_, index) => index + 1).map((value) => <option key={value} value={value}>ເດືອນ {value}</option>)}
+        </select>
+        <select aria-label="ປີ" value={year} onChange={(event) => selectPeriod(Number(event.target.value), month)} className={`${controlClass} !w-auto font-bold`}>
+          {yearOptions.map((value) => <option key={value} value={value}>{value}</option>)}
+        </select>
+        <button type="button" aria-label="ເດືອນຕໍ່ໄປ" disabled={!yearOptions.includes(nextMonth.year)} onClick={() => selectPeriod(nextMonth.year, nextMonth.month)} className={`${secondaryClass} !px-3`}><ChevronRight size={18} /></button>
+        {ready && !errorMessage ? <Tag tone={isClosed ? "green" : currentClosing ? "amber" : "gray"}>{isClosed ? "ປິດຍອດແລ້ວ" : currentClosing ? "ເປີດຍອດຄືນແລ້ວ" : "ຍັງບໍ່ປິດຍອດ"}</Tag> : null}
       </div>
 
-      {errorMessage ? (
-        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-bold text-amber-700">
-          {errorMessage}
-        </div>
+      {errorMessage ? <Notice tone="error">{errorMessage}</Notice> : null}
+      {isClosed && !usesCurrentBasis ? <Notice tone="warning">ຍອດປິດນີ້ໃຊ້ເກນກຳໄລເດີມ. ເປີດຍອດຄືນ ແລະ ປິດໃໝ່ເພື່ອຄິດຕາມວັນຮັບເງິນ COD.</Notice> : null}
+      {changedSinceClose ? (
+        <Notice tone="warning">
+          ຂໍ້ມູນອໍເດີປ່ຽນຫຼັງປິດຍອດ. ຕອນປິດ: ຍອດຂາຍ {formatMoney(currentClosing.total_sales)}, ກຳໄລ {formatMoney(currentClosing.total_profit)}, {currentClosing.total_orders} ອໍເດີ. ຕົວເລກລຸ່ມນີ້ແມ່ນຂໍ້ມູນປັດຈຸບັນ.
+        </Notice>
+      ) : null}
+      {loading && !ready ? <p role="status" className="py-16 text-center text-sm text-slate-500">ກຳລັງໂຫຼດ…</p> : null}
+
+      {ready ? (
+        <ProfitStatement
+          title="ສະຫຼຸບຍອດເດືອນ"
+          terms={[
+            { label: "ຍອດຂາຍລວມ", value: summary.totalSales, note: `${summary.totalOrders.toLocaleString("en-US")} ອໍເດີ` },
+            { label: "ຕົ້ນທຶນລວມ", value: summary.totalCost, note: "ຕົ້ນທຶນໂຮງງານ" },
+          ]}
+          result={{ label: "ກຳໄລໃນເດືອນ", value: summary.recognizedProfit, note: `${margin.toLocaleString("en-US", { maximumFractionDigits: 1 })}% ຂອງຍອດຂາຍ` }}
+          stats={[
+            { label: "ຈຳນວນອໍເດີ", value: summary.totalOrders.toLocaleString("en-US") },
+            { label: "ສົ່ງມອບສຳເລັດ", value: summary.completedOrders.toLocaleString("en-US") },
+            { label: "ອໍເດີຄ້າງຊຳລະ", value: summary.outstandingOrders.toLocaleString("en-US"), alert: summary.outstandingOrders > 0 },
+            { label: "ຍອດຄ້າງຮັບ", value: formatMoney(summary.outstandingBalance), alert: summary.outstandingBalance > 0 },
+          ]}
+          footnote="ນັບອໍເດີຕາມວັນຮັບຮູ້ກຳໄລ. ອໍເດີ COD ນັບໃນເດືອນທີ່ກົດຮັບເງິນຄົບຈາກໜ້າລາຍການ COD."
+        />
       ) : null}
 
-      <p className="text-sm text-slate-600">COD ນັບກຳໄລໃນເດືອນທີ່ກົດຮັບເງິນຄົບຈາກໜ້າລາຍການ COD</p>
-      {currentClosing?.status === "closed" && currentClosing.summary_snapshot?.recognition_basis !== PROFIT_RECOGNITION_BASIS && <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">ຍອດປິດນີ້ໃຊ້ເກນກຳໄລເດີມ. ເປີດຍອດຄືນ ແລະ ປິດໃໝ່ເພື່ອຄິດຕາມວັນຮັບເງິນ COD.</p>}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <MetricCard title="ຍອດຂາຍລວມ" value={formatMoney(summary.totalSales)} icon={<Wallet size={20} />} tone="bg-emerald-100 text-emerald-700" />
-        <MetricCard title="ກຳໄລໃນເດືອນ" value={formatMoney(summary.recognizedProfit)} icon={<TrendingUp size={20} />} tone="bg-sky-100 text-sky-700" />
-        <MetricCard title="ຈຳນວນອໍເດີ້" value={String(summary.totalOrders)} icon={<Boxes size={20} />} tone="bg-amber-100 text-amber-700" />
-        <MetricCard title="ອໍເດີ້ຄ້າງຊຳລະ" value={`${summary.outstandingOrders} ອໍເດີ້`} icon={<ReceiptText size={20} />} tone="bg-rose-100 text-rose-700" />
-      </div>
-
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.1fr_0.9fr]">
-        <div className="rounded-3xl border border-slate-100 bg-white p-5 shadow-sm">
-          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <div>
-              <h2 className="text-lg font-black text-slate-900">ຂໍ້ມູນກ່ອນປິດຍອດ</h2>
-              <p className="mt-1 text-sm font-medium text-slate-500">
-                ໄລຍະ {range.start} ຫາ {range.endDate}
-              </p>
-            </div>
-            {currentClosing?.status === "closed" ? (
-              <button
-                onClick={handleReopenMonth}
-                disabled={saving}
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-black text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-              >
-                <Unlock size={16} />
-                ເປີດຍອດຄືນ
-              </button>
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <Card title={`ປິດຍອດເດືອນ ${month}/${year}`}>
+          <div className="space-y-4">
+            {isClosed ? (
+              <dl className="grid grid-cols-2 gap-4 text-sm">
+                <div><dt className="text-xs text-slate-500">ປິດເມື່ອ</dt><dd className="mt-0.5 font-bold tabular-nums">{currentClosing.closed_at ? formatClosedAt(currentClosing.closed_at) : "-"}</dd></div>
+                <div><dt className="text-xs text-slate-500">ຜູ້ປິດຍອດ</dt><dd className="mt-0.5 font-bold">{currentClosing.closed_by_name || "-"}</dd></div>
+              </dl>
             ) : (
-              <button
-                onClick={handleCloseMonth}
-                disabled={saving || loading || !!errorMessage}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-black text-white hover:bg-slate-800 disabled:opacity-60"
-              >
-                <Lock size={16} />
-                {saving ? "ກຳລັງປິດຍອດ..." : "ປິດຍອດເດືອນ"}
-              </button>
+              <p className="text-sm text-slate-600">ກວດຕົວເລກ ແລະ ລາຍການອໍເດີໃຫ້ຖືກຕ້ອງກ່ອນ. ເມື່ອປິດຍອດ ລະບົບຈະບັນທຶກຕົວເລກຂອງເດືອນນີ້ໄວ້.</p>
             )}
+            <Field label="ໝາຍເຫດ">
+              <textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={3} readOnly={isClosed} placeholder={isClosed ? "ບໍ່ມີໝາຍເຫດ" : "ຈຸດສັງເກດກ່ອນປິດຍອດ (ຖ້າມີ)"} className={`${controlClass} read-only:opacity-70`} />
+            </Field>
+            <div className="flex justify-end">
+              {isClosed ? (
+                <button type="button" onClick={handleReopenMonth} disabled={saving} className={secondaryClass}><Unlock size={16} />ເປີດຍອດຄືນ</button>
+              ) : (
+                <button type="button" onClick={handleCloseMonth} disabled={saving || loading || !!errorMessage} className={primaryClass}><Lock size={16} />{saving ? "ກຳລັງປິດຍອດ..." : "ປິດຍອດເດືອນ"}</button>
+              )}
+            </div>
           </div>
+        </Card>
 
-          <div className="mt-4 flex flex-col gap-3 sm:flex-row">
-            <button
-              onClick={exportExcel}
-              disabled={filteredOrders.length === 0}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-black text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
-            >
-              <Download size={16} />
-              Export Excel
-            </button>
-            <button
-              onClick={exportPdf}
-              disabled={filteredOrders.length === 0}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-black text-rose-700 hover:bg-rose-100 disabled:opacity-50"
-            >
-              <Download size={16} />
-              Export PDF
-            </button>
-          </div>
-
-          <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
-            <SmallStat label="ຕົ້ນທຶນລວມ" value={formatMoney(summary.totalCost)} />
-            <SmallStat label="ອໍເດີ້ສົ່ງມອບສຳເລັດ" value={String(summary.completedOrders)} />
-            <SmallStat label="ຍອດຄ້າງຮັບ" value={formatMoney(summary.outstandingBalance)} />
-            <SmallStat label="ຜູ້ປິດຍອດຫຼ້າສຸດ" value={currentClosing?.closed_by_name || "-"} />
-          </div>
-
-          <div className="mt-5">
-            <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-500">ໝາຍເຫດປິດຍອດ</label>
-            <textarea
-              value={notes}
-              onChange={(event) => setNotes(event.target.value)}
-              rows={4}
-              placeholder="ບັນທຶກເຫດຜົນ ຫຼື ຈຸດສັງເກດກ່ອນປິດຍອດ"
-              className="w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm font-medium text-slate-900 outline-none focus:border-blue-400"
-            />
-          </div>
-        </div>
-
-        <div className="rounded-3xl border border-slate-100 bg-white p-5 shadow-sm">
-          <h2 className="text-lg font-black text-slate-900">ປະຫວັດປິດຍອດ</h2>
-          <div className="mt-4 space-y-3">
-            {!loading && historyRows.length === 0 ? (
-              <div className="rounded-2xl bg-slate-50 p-4 text-sm font-bold text-slate-400">ຍັງບໍ່ມີປະຫວັດປິດຍອດ</div>
-            ) : null}
-            {historyRows.slice(0, 6).map((row) => (
-              <div key={row.id} className="rounded-2xl border border-slate-100 bg-slate-50 p-4">
-                <div className="flex items-center justify-between">
-                  <div className="font-black text-slate-900">{row.month_key}</div>
-                  <span className={`rounded-full px-3 py-1 text-xs font-black ${row.status === "closed" ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>
-                    {row.status === "closed" ? "ປິດຍອດແລ້ວ" : "ຮ່າງ"}
-                  </span>
-                </div>
-                <div className="mt-2 text-sm font-semibold text-slate-600">ຍອດຂາຍ {formatMoney(row.total_sales)} · ກຳໄລ {formatMoney(row.total_profit)}</div>
-                <div className="mt-1 text-xs font-bold text-slate-400">
-                  {row.closed_at ? `ປິດເມື່ອ ${new Date(row.closed_at).toLocaleString()}` : "ຍັງບໍ່ທັນປິດ"} · {row.closed_by_name || "-"}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      <div className="rounded-3xl border border-slate-100 bg-white shadow-sm">
-        <div className="border-b border-slate-100 px-5 py-4">
-          <h2 className="text-lg font-black text-slate-900">ລາຍການອໍເດີ້ໃນເດືອນ</h2>
-          <p className="mt-1 text-sm font-medium text-slate-500">ອ້າງອີງຕາມ `order_date` ຂອງເດືອນທີ່ເລືອກ</p>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="min-w-full text-sm">
-            <thead className="bg-slate-50 text-left text-slate-500">
-              <tr>
-                <th className="px-5 py-3 font-bold">ວັນຮັບຮູ້ກຳໄລ</th>
-                <th className="px-5 py-3 font-bold">ລະຫັດອໍເດີ້</th>
-                <th className="px-5 py-3 font-bold">ສະຖານະ</th>
-                <th className="px-5 py-3 font-bold text-right">ຍອດຂາຍ</th>
-                <th className="px-5 py-3 font-bold text-right">ຕົ້ນທຶນ</th>
-                <th className="px-5 py-3 font-bold text-right">ກຳໄລ</th>
-                <th className="px-5 py-3 font-bold text-right">ຄ້າງຮັບ</th>
-              </tr>
-            </thead>
-            <tbody>
-              {!loading && filteredOrders.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-5 py-12 text-center text-sm font-bold text-slate-400">
-                    ບໍ່ມີອໍເດີ້ໃນເດືອນນີ້
-                  </td>
-                </tr>
-              ) : null}
-              {filteredOrders.map((row) => (
-                <tr key={row.id} className="border-t border-slate-100">
-                  <td className="px-5 py-4 font-semibold text-slate-600">{profitDateKey(row.profit_recognized_at)}</td>
-                  <td className="px-5 py-4 font-black text-slate-900">{row.order_code}</td>
-                  <td className="px-5 py-4">
-                    <span className={`rounded-full px-3 py-1 text-xs font-black ${row.shipment_completed_at ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>
-                      {row.shipment_completed_at ? "ສົ່ງມອບສຳເລັດ" : "ຍັງບໍ່ສົ່ງມອບ"}
+        <Card title="ປະຫວັດປິດຍອດ" right={historyRows.length ? <span className="text-sm text-slate-500">{historyRows.length} ເດືອນ</span> : null}>
+          {historyRows.length ? (
+            <ul className="-m-5 max-h-80 overflow-y-auto">
+              {historyRows.map((row) => (
+                <li key={row.id} className="border-t border-[var(--theme-border)] first:border-t-0">
+                  <button type="button" aria-current={row.month_key === monthKey ? "true" : undefined} onClick={() => selectPeriod(Number(row.month_key.slice(0, 4)), Number(row.month_key.slice(5)))}
+                    className={`flex w-full items-center justify-between gap-4 px-5 py-3 text-left text-sm hover:bg-slate-50 ${row.month_key === monthKey ? "bg-slate-100" : ""}`}>
+                    <span>
+                      <span className="flex flex-wrap items-center gap-2 font-bold tabular-nums">{Number(row.month_key.slice(5))}/{row.month_key.slice(0, 4)}<Tag tone={row.status === "closed" ? "green" : "amber"}>{row.status === "closed" ? "ປິດແລ້ວ" : "ຮ່າງ"}</Tag></span>
+                      <span className="mt-0.5 block text-xs text-slate-500">{row.closed_at ? formatClosedAt(row.closed_at) : "-"} • {row.closed_by_name || "-"}</span>
                     </span>
-                  </td>
-                  <td className="px-5 py-4 text-right font-bold text-slate-700">{formatMoney(row.net_total)}</td>
-                  <td className="px-5 py-4 text-right font-bold text-slate-700">{formatMoney(row.factory_cost)}</td>
-                  <td className="px-5 py-4 text-right font-black text-sky-700">{formatMoney((Number(row.net_total) || 0) - (Number(row.factory_cost) || 0))}</td>
-                  <td className="px-5 py-4 text-right font-bold text-rose-600">{formatMoney(row.balance)}</td>
-                </tr>
+                    <span className="shrink-0 text-right tabular-nums">
+                      <span className="block font-bold">ກຳໄລ {formatMoney(row.total_profit)}</span>
+                      <span className="mt-0.5 block text-xs text-slate-500">ຍອດຂາຍ {formatMoney(row.total_sales)}</span>
+                    </span>
+                  </button>
+                </li>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </ul>
+          ) : <p className="py-8 text-center text-sm text-slate-500">{loading ? "ກຳລັງໂຫຼດ…" : "ຍັງບໍ່ມີປະຫວັດປິດຍອດ"}</p>}
+        </Card>
       </div>
-    </div>
-  );
-}
 
-function MetricCard({
-  title,
-  value,
-  icon,
-  tone,
-}: {
-  title: string;
-  value: string;
-  icon: ReactNode;
-  tone: string;
-}) {
-  return (
-    <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
-      <div className="flex items-center justify-between">
-        <div>
-          <div className="text-sm font-bold text-slate-500">{title}</div>
-          <div className="mt-2 text-2xl font-black text-slate-900">{value}</div>
-        </div>
-        <div className={`rounded-2xl p-3 ${tone}`}>{icon}</div>
-      </div>
-    </div>
-  );
-}
-
-function SmallStat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-2xl bg-slate-50 p-4">
-      <div className="text-xs font-bold uppercase tracking-wider text-slate-500">{label}</div>
-      <div className="mt-2 text-lg font-black text-slate-900">{value}</div>
+      {ready ? (
+        <Card title="ລາຍການອໍເດີໃນເດືອນ" right={<span className="text-sm text-slate-500">{formatDay(range.start)} – {formatDay(range.endDate)}</span>}>
+          <div className="-m-5">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[820px] text-sm">
+                <thead className="bg-slate-50 text-slate-500">
+                  <tr>
+                    {["ວັນຮັບຮູ້ກຳໄລ", "ລະຫັດອໍເດີ", "ສະຖານະ"].map((header) => <th key={header} scope="col" className={thClass}>{header}</th>)}
+                    {["ຍອດຂາຍ", "ຕົ້ນທຶນ", "ກຳໄລ", "ຄ້າງຮັບ"].map((header) => <th key={header} scope="col" className={`${thClass} !text-right`}>{header}</th>)}
+                  </tr>
+                </thead>
+                <tbody className="tabular-nums">
+                  {!filteredOrders.length ? <tr><td colSpan={7} className="px-4 py-12 text-center text-slate-500">ບໍ່ມີອໍເດີໃນເດືອນນີ້</td></tr> : null}
+                  {filteredOrders.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map((row) => {
+                    const profit = orderProfit(row);
+                    return (
+                      <tr key={row.id} className="border-t border-[var(--theme-border)] hover:bg-slate-50">
+                        <td className={tdClass}>{formatDay(profitDateKey(row.profit_recognized_at))}</td>
+                        <td className={`${tdClass} font-bold`}>{row.order_code}</td>
+                        <td className={tdClass}><Tag tone={row.shipment_completed_at ? "green" : "amber"}>{row.shipment_completed_at ? "ສົ່ງມອບສຳເລັດ" : "ຍັງບໍ່ສົ່ງມອບ"}</Tag></td>
+                        <td className={`${tdClass} text-right`}>{formatMoney(row.net_total)}</td>
+                        <td className={`${tdClass} text-right`}>{formatMoney(row.factory_cost)}</td>
+                        <td className={`${tdClass} text-right font-bold ${profit < 0 ? "text-rose-700" : ""}`}>{formatMoney(profit)}</td>
+                        <td className={`${tdClass} text-right ${Number(row.balance) > 0 ? "font-bold text-rose-700" : "text-slate-500"}`}>{formatMoney(row.balance)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                {filteredOrders.length ? (
+                  <tfoot className="border-t border-[var(--theme-border)] bg-slate-50 font-bold tabular-nums">
+                    <tr>
+                      <td colSpan={3} className={tdClass}>ລວມທັງເດືອນ</td>
+                      {[summary.totalSales, summary.totalCost, summary.totalProfit, summary.outstandingBalance].map((value, index) => <td key={index} className={`${tdClass} text-right`}>{formatMoney(value)}</td>)}
+                    </tr>
+                  </tfoot>
+                ) : null}
+              </table>
+            </div>
+            <Pager page={page} total={filteredOrders.length} onChange={setPage} />
+          </div>
+        </Card>
+      ) : null}
     </div>
   );
 }

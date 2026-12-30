@@ -20,6 +20,7 @@ const ROLE_LOCKED_PATHS = [
   "/profit-split",
   "/money",
   "/settings/bank-accounts",
+  "/settings/delivery-locations",
 ];
 const STAFF_ALLOWED_PATHS = new Set([
   "/factory-deposit-orders",
@@ -31,6 +32,7 @@ const STAFF_ALLOWED_PATHS = new Set([
   "/factory-receipts",
   "/factory-receipts/orders",
   "/shipments",
+  "/shipments/branches",
   "/shipments/deposits",
   "/shipments/deposits/scan",
   "/shipments/notes",
@@ -62,6 +64,7 @@ const ROUTE_RULES: RouteRule[] = [
   // Cash and bank money: the owner only.
   { prefix: "/money", roles: ["superadmin"] },
   { prefix: "/settings/bank-accounts", roles: ["superadmin"] },
+  { prefix: "/settings/delivery-locations", roles: ["superadmin"] },
   { prefix: "/shipments/approvals", roles: ["superadmin"] },
   { prefix: "/imports", roles: ["superadmin", "manager"] },
   { prefix: "/fabric", roles: ["superadmin", "manager"] },

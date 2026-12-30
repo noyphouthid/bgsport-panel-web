@@ -1,9 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { resolveLaosDistrict } from "@/lib/laos-districts";
+import { branchPoint, matchLaosVillage, type LaosVillage } from "@/lib/laos-villages";
 import {
-  BRANCH_PROVIDERS,
+  BUILTIN_CARRIERS,
   normalizeTransportBranches,
   type TransportBranchDirectory,
   type BranchProvider,
+  type Carrier,
 } from "@/lib/transport-branches";
 
 export class ShippingBranchDirectoryError extends Error {
@@ -17,20 +20,36 @@ export class ShippingBranchDirectoryError extends Error {
 
 // Read only the fields used by the picker. Raw source payloads/contact details
 // stay in the database. No carrier API or cached API directory is a fallback.
-const COMPANIES: Record<BranchProvider, string> = {
-  hal: "HAL",
-  anousith: "ANOUSITH",
-  unitel: "UNITEL",
-};
+const BRANCH_COLUMNS = "id,source_id,branch_name,branch_code,province,district,village,address,latitude,longitude";
+
+type BranchLocation = { province: string | null; district: string | null; village?: string | null; address?: string | null; latitude?: number | null; longitude?: number | null; village_code?: string | null };
+
+/** The carrier's own village text. Unitel keeps it only in "…, village, district, province, Laos". */
+const carrierVillage = (provider: BranchProvider, row: BranchLocation) =>
+  row.village?.trim() || (provider === "unitel" && row.address?.split(",").at(-4)?.trim()) || "";
+
+/** Links a branch to its official village. */
+export function locateBranch(provider: BranchProvider, row: BranchLocation, villages: ReadonlyMap<string, readonly LaosVillage[]>) {
+  const district = resolveLaosDistrict(row.province, row.district);
+  const candidates = district ? villages.get(district.code) ?? [] : [];
+  const name = carrierVillage(provider, row);
+  const point = { lat: row.latitude ?? null, lon: row.longitude ?? null };
+  // A village chosen in settings wins over the automatic match.
+  const village = candidates.find((item) => item.code === row.village_code) ?? matchLaosVillage(candidates, name, point);
+  return { districtCode: district?.code ?? null, villageCode: village?.code ?? null, ...branchPoint(candidates, village, point) };
+}
 
 export async function loadImportedTransportBranches(
   client: Pick<SupabaseClient, "from"> | null,
   provider: BranchProvider,
   now: () => number = Date.now,
+  villages: ReadonlyMap<string, readonly LaosVillage[]> = new Map(),
+  carrier: Carrier | undefined = BUILTIN_CARRIERS.find((item) => item.id === provider),
 ): Promise<TransportBranchDirectory> {
   if (!client)
     throw new ShippingBranchDirectoryError("ບໍ່ສາມາດເຊື່ອມຕໍ່ຖານຂໍ້ມູນສາຂາໄດ້");
-  const carrierName = BRANCH_PROVIDERS[provider].name;
+  if (!carrier) throw new ShippingBranchDirectoryError("ບໍ່ຮອງຮັບຂົນສົ່ງນີ້", 400);
+  const carrierName = carrier.name;
   const migration =
     provider === "anousith"
       ? "20261018_import_anousith_branches.sql"
@@ -42,20 +61,31 @@ export async function loadImportedTransportBranches(
     branch_code: string | null;
     province: string | null;
     district: string | null;
+    village?: string | null;
+    address?: string | null;
+    latitude?: number | null;
+    longitude?: number | null;
+    village_code?: string | null;
   }[] = [];
   const seenIds = new Set<string>();
   const seenSourceIds = new Set<string>();
   let total: number | null = null;
+  let columns = `${BRANCH_COLUMNS},village_code`;
   for (let page = 0; page < 100; page++) {
-    const { data, error, count } = await client
+    const fetchPage = () => client
       .from("shipping_branches")
-      .select("id,source_id,branch_name,branch_code,province,district", {
-        count: "exact",
-      })
-      .eq("company", COMPANIES[provider])
+      .select(columns, { count: "exact" })
+      .eq("company", carrier.company)
       .eq("is_active", true)
       .order("id", { ascending: true })
-      .range(rows.length, rows.length + 199);
+      .range(rows.length, rows.length + 199)
+      .returns<typeof rows>();
+    let { data, error, count } = await fetchPage();
+    // Before 20270104_manage_shipping_branches.sql there is no chosen village.
+    if (error?.code === "42703" && columns !== BRANCH_COLUMNS) {
+      columns = BRANCH_COLUMNS;
+      ({ data, error, count } = await fetchPage());
+    }
     if (error) {
       if (["PGRST205", "42P01", "42703", "PGRST204"].includes(error.code)) {
         throw new ShippingBranchDirectoryError(
@@ -79,6 +109,9 @@ export async function loadImportedTransportBranches(
       );
     }
     total = count;
+    // Mixay, buses and added carriers start empty until branches are added in settings.
+    if (total === 0 && !carrier.sourceUrl)
+      return { provider, branches: [], source: "supabase", sourceUrl: "", fetchedAt: new Date(now()).toISOString(), stale: false };
     if (total === 0)
       throw new ShippingBranchDirectoryError(
         `ຍັງບໍ່ມີສາຂາ ${carrierName} ທີ່ນຳເຂົ້າ ກະລຸນານຳເຂົ້າລາຍຊື່ສາຂາກ່ອນ`,
@@ -121,11 +154,16 @@ export async function loadImportedTransportBranches(
         throw new ShippingBranchDirectoryError(
           `ຂໍ້ມູນສາຂາ ${carrierName} ບໍ່ສົມບູນ`,
         );
+      const located = new Map(rows.map((row) => {
+        const place = locateBranch(provider, row, villages);
+        const official = villages.get(place.districtCode ?? "")?.find((item) => item.code === place.villageCode)?.name;
+        return [row.source_id || row.id, { ...place, village: official ?? carrierVillage(provider, row).replace(/^ບ້ານ\s*/, "") }];
+      }));
       return {
         provider,
-        branches,
+        branches: branches.map((branch) => ({ ...branch, ...located.get(branch.id) })),
         source: "supabase",
-        sourceUrl: BRANCH_PROVIDERS[provider].sourceUrl,
+        sourceUrl: carrier.sourceUrl,
         fetchedAt: new Date(now()).toISOString(),
         stale: false,
       };

@@ -22,12 +22,17 @@ function compile(path, dependencies) {
   );
   return compiled.exports;
 }
+const districts = compile("../lib/laos-districts.ts", {
+  "@/lib/laos-provinces": provinces,
+});
+const villages = compile("../lib/laos-villages.ts", { "@/lib/laos-districts": districts, "@/lib/laos-provinces": provinces });
 const branches = compile("../lib/transport-branches.ts", {
+  "@/lib/laos-districts": districts,
   "@/lib/laos-provinces": provinces,
 });
 const { loadImportedTransportBranches, ShippingBranchDirectoryError } = compile(
   "../lib/shipping-branches.ts",
-  { "@/lib/transport-branches": branches },
+  { "@/lib/transport-branches": branches, "@/lib/laos-districts": districts, "@/lib/laos-villages": villages },
 );
 const loadImportedAnousithBranches = (client, now) =>
   loadImportedTransportBranches(client, "anousith", now);
@@ -48,10 +53,8 @@ function clientFor(page, expectedCompany = "ANOUSITH") {
       assert.equal(table, "shipping_branches");
       return {
         select(columns, options) {
-          assert.equal(
-            columns,
-            "id,source_id,branch_name,branch_code,province,district",
-          );
+          const base = "id,source_id,branch_name,branch_code,province,district,village,address,latitude,longitude";
+          assert.ok([base, `${base},village_code`].includes(columns));
           assert.deepEqual(options, { count: "exact" });
           return {
             eq(company, value) {
@@ -68,7 +71,7 @@ function clientFor(page, expectedCompany = "ANOUSITH") {
                       return {
                         range(from, to) {
                           calls.push([from, to]);
-                          return page(from, to);
+                          return { returns: () => page(from, to, columns) };
                         },
                       };
                     },
@@ -104,6 +107,11 @@ test("imported Anousith reads every database page and exposes only picker fields
       code: "ANS-0",
       district: "ມະຫາໄຊ",
       province: "ຄຳມ່ວນ",
+      districtCode: "1202",
+      villageCode: null,
+      village: "",
+      lat: null,
+      lon: null,
     },
   );
   await loadImportedAnousithBranches(client);
@@ -217,4 +225,33 @@ test("all three providers read only their imported company without carrier calls
     assert.equal(directory.branches[0].id, "1");
     assert.equal(directory.branches[0].province, "ຄຳມ່ວນ");
   }
+});
+
+test("Mixay and passenger buses may be empty and never fall back to a carrier", async () => {
+  for (const [provider, company] of [["mixay", "MIXAY"], ["bus", "BUS"]]) {
+    const directory = await loadImportedTransportBranches(clientFor(async () => ({ data: [], count: 0, error: null }), company), provider);
+    assert.deepEqual([directory.provider, directory.branches], [provider, []]);
+  }
+});
+
+test("a village chosen in settings wins, and directories load before the column exists", async () => {
+  const list = new Map([["1202", [
+    { code: "1202001", districtCode: "1202", name: "ໜຶ່ງ", lat: null, lon: null },
+    { code: "1202002", districtCode: "1202", name: "ສອງ", lat: null, lon: null },
+  ]]]);
+  const data = [row(1, { village: "ໜຶ່ງ", village_code: "1202002" })];
+  const load = (page) => loadImportedTransportBranches(clientFor(page), "anousith", undefined, list);
+  assert.equal((await load(async () => ({ data, count: 1, error: null }))).branches[0].villageCode, "1202002");
+  const old = await load(async (from, to, columns) => columns.endsWith("village_code")
+    ? { data: null, count: null, error: { code: "42703" } }
+    : { data: [row(1, { village: "ໜຶ່ງ" })], count: 1, error: null });
+  assert.equal(old.branches[0].villageCode, "1202001");
+});
+
+test("each branch shows its official village name, else the carrier's own text", async () => {
+  const list = new Map([["1202", [{ code: "1202001", districtCode: "1202", name: "ໜຶ່ງ", lat: null, lon: null }]]]);
+  const load = async (provider, company, data) =>
+    (await loadImportedTransportBranches(clientFor(async () => ({ data, count: data.length, error: null }), company), provider, undefined, list)).branches.map((branch) => branch.village).sort();
+  assert.deepEqual(await load("anousith", "ANOUSITH", [row(1, { village: "ບ້ານ ຫນຶ່ງ" }), row(2, { village: "ບ້ານ ອື່ນ" })]), ["ໜຶ່ງ", "ອື່ນ"].sort());
+  assert.deepEqual(await load("unitel", "UNITEL", [row(1, { address: "ຮ້ານ, ອື່ນ, ມະຫາໄຊ, ຄຳມ່ວນ, Laos" })]), ["ອື່ນ"]);
 });

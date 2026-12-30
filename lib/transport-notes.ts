@@ -16,6 +16,8 @@ export type TransportNoteRow = {
   branch_code?: string | null;
   city: string | null;
   province: string | null;
+  village?: string | null;
+  village_code?: string | null;
   transporters: string[];
   shipping_charge_mode: ShippingChargeMode;
   cod_enabled?: boolean;
@@ -50,6 +52,8 @@ export type TransportNoteForm = {
   branchCode: string;
   city: string;
   province: string;
+  village: string;
+  villageCode: string;
   transporters: string[];
   shippingChargeMode: ShippingChargeMode;
   codEnabled: boolean;
@@ -70,6 +74,8 @@ export const DEFAULT_TRANSPORT_NOTE_FORM: TransportNoteForm = {
   branchCode: "",
   city: "",
   province: "",
+  village: "",
+  villageCode: "",
   transporters: [],
   shippingChargeMode: "destination",
   codEnabled: false,
@@ -155,6 +161,8 @@ export function mapTransportNoteToForm(row: Partial<TransportNoteRow>): Transpor
     branchCode: isPassengerBusTransport(row.transporters || []) ? "" : row.branch_code || "",
     city: row.city || "",
     province: row.province || "",
+    village: row.village || "",
+    villageCode: row.village_code || "",
     transporters: Array.isArray(row.transporters) ? row.transporters : [],
     shippingChargeMode: row.shipping_charge_mode === "origin" ? "origin" : "destination",
     codEnabled: row.cod_enabled === true,
@@ -221,10 +229,12 @@ export const TRANSPORT_NOTE_STYLES = `
   .transport-note-sheet .transporter strong { font-size: 12px; }
   .transport-note-sheet .charge { text-align: center; font-weight: 700; padding-top: 2px; font-size: 12px; }
   .transport-note-sheet .note--cod .charge { text-align: left; }
-  .transport-note-sheet .note--cod .receiver-heading { margin: 6px 0 4px; }
-  .transport-note-sheet .note--cod .details { gap: 2px; line-height: 1.45; }
+  .transport-note-sheet .note--cod .receiver-heading { margin: 4px 0 2px; }
+  .transport-note-sheet .note--cod .details { gap: 1px; line-height: 1.35; }
+  .transport-note-sheet .note--cod .route-footer { padding-top: 3px; }
+  .transport-note-sheet .note--cod .transporter { margin: 3px 0 6px; padding: 2px 5px; }
   .transport-note-sheet .cod { display: flex; align-items: center; gap: 8px; margin-top: 3px; }
-  .transport-note-sheet .cod-label { font-size: 26px; line-height: 1.2; }
+  .transport-note-sheet .cod-label { font-size: 24px; line-height: 1.1; }
   .transport-note-sheet .cod-amount { padding: 3px 12px; background: #000; color: #fff; font-size: 14px; }
   .transport-note-sheet .note--compact { font-size: 10.5px; line-height: 1.5; }
   .transport-note-sheet .note--compact .details { gap: 2px; }
@@ -244,6 +254,16 @@ export function formatTransportNoteCreatedAt(value?: string | null) {
   return `${part("year")}-${part("month")}-${part("day")} ${part("hour")}:${part("minute")}:${part("second")}`;
 }
 
+/**
+ * The bill already prints "ສາຂາ:", so the same word at the start of the name is dropped.
+ * Without a branch in the system the parcel goes to the village, so the bill names that instead.
+ */
+export function getTransportNoteBranchLabel(row: Pick<Partial<TransportNoteRow>, "branch" | "village">) {
+  const village = (row.village || "").trim();
+  const branch = (row.branch || "").trim();
+  return branch.replace(/^(?:ສາຂາ[\s:]*)+/, "") || branch || (village && (village.startsWith("ບ້ານ") ? village : `ບ້ານ${village}`));
+}
+
 type TransportNotePrintAssets = { headerSrc?: string; codHeaderSrc?: string; packageSrc?: string; fontCss?: string };
 
 export function getTransportNoteContactPhone(codEnabled: boolean) {
@@ -257,7 +277,9 @@ export function getTransportNoteCardHtml(row: Partial<TransportNotePrintRow>, as
   const codAmount = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(Number.isFinite(Number(row.cod_amount)) ? Number(row.cod_amount) : 0);
   const shippingModeText = row.shipping_charge_mode === "origin" ? "ຈ່າຍຕົ້ນທາງ" : "ຈ່າຍປາຍທາງ";
   const barcode = row.barcode_svg_markup || (row.note_no ? '<svg data-note-barcode role="img" aria-label="Barcode"></svg>' : '<span class="barcode-pending">ບາໂຄດຈະສ້າງຫຼັງບັນທຶກ</span>');
-  const compact = (row.branch || "").length > 40 || (row.receiver_name || "").length > 35 || (row.transporters || []).join(", ").length > 35;
+  const branchLabel = getTransportNoteBranchLabel(row);
+  // A village standing in for the branch is printed twice, so a long one needs the smaller text sooner.
+  const compact = branchLabel.length > (row.branch?.trim() ? 40 : 24) || (row.village || "").length > 30 || (row.receiver_name || "").length > 35 || (row.transporters || []).join(", ").length > 35;
   return `
     <section class="note${compact ? " note--compact" : ""}${codEnabled ? " note--cod" : ""}">
       <div class="header"><img src="${escapeNoteText(headerSrc)}" alt="BG SPORT — ${getTransportNoteContactPhone(codEnabled)}" width="767" height="136" /></div>
@@ -273,8 +295,9 @@ export function getTransportNoteCardHtml(row: Partial<TransportNotePrintRow>, as
         <div class="receiver-heading"><div class="chip">ຂໍ້ມູນຜູ້ຮັບ (ຕ້ອງໃສ່!):</div><strong class="receiver-name">${escapeNoteText(row.receiver_name)}</strong></div>
         <div class="details">
           <div>ເບີຜູ້ຮັບ: <strong>${escapeNoteText(row.receiver_phone)}</strong></div>
-          <div>${passengerBus ? "ຝາກລົງ" : "ຝາກສາຂາ"}: <strong>${escapeNoteText(row.branch)}</strong></div>
+          <div>ສາຂາ: <strong>${escapeNoteText(branchLabel)}</strong></div>
           ${passengerBus ? "" : `<div>ລະຫັດສາຂາ: <strong>${escapeNoteText(row.branch_code)}</strong></div>`}
+          <div>ບ້ານ: <strong>${escapeNoteText(row.village)}</strong></div>
           <div class="locality">
             <div>ເມືອງ: <strong>${escapeNoteText(row.city)}</strong></div>
             <div>ແຂວງ: <strong>${escapeNoteText(row.province)}</strong></div>

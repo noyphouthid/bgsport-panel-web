@@ -32,6 +32,7 @@ const staffPaths = [
   "/factory-receipts",
   "/factory-receipts/orders",
   "/shipments",
+  "/shipments/branches",
   "/shipments/notes",
   "/shipments/cod",
   "/shipments/deposits/scan",
