@@ -37,6 +37,7 @@ test("print places branch code directly below the branch and escapes entered tex
       receiver_name: "QA",
       branch: "Branch",
       branch_code: '<img src=x onerror="alert(1)">',
+      village: "Village",
       city: "City",
       transporters: [],
     },
@@ -44,9 +45,10 @@ test("print places branch code directly below the branch and escapes entered tex
   const lines = html
     .split("\n")
     .filter((line) => line.trim().startsWith("<div>"));
-  const index = lines.findIndex((line) => line.includes("ຝາກສາຂາ:"));
+  const index = lines.findIndex((line) => line.includes("<div>ສາຂາ:"));
   assert.ok(lines[index + 1].includes("ລະຫັດສາຂາ:"));
-  assert.ok(lines[index + 2].includes("ເມືອງ:"));
+  assert.ok(lines[index + 2].includes("ບ້ານ: <strong>Village"));
+  assert.ok(lines[index + 3].includes("ເມືອງ:"));
   assert.ok(html.includes("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;"));
   assert.equal(html.includes("<img src=x"), false);
   assert.ok(
@@ -122,13 +124,26 @@ test("passenger bus bills use drop-off fields, omit branch codes and preserve ei
         shipping_charge_mode: mode,
       },
     ]);
-    assert.ok(html.includes("ຝາກລົງ: <strong>ສະຖານີລົດ ເມືອງລອງ</strong>"));
+    assert.ok(html.includes("ສາຂາ: <strong>ສະຖານີລົດ ເມືອງລອງ</strong>"));
     assert.ok(html.includes(`ຄ່າຂົນສົ່ງ: <strong>${label}</strong>`));
     assert.ok(html.includes("RK26-9087"));
     assert.ok(html.includes("+856 20 98 034 103"));
     assert.equal(html.includes("ລະຫັດສາຂາ:"), false);
     assert.equal(html.includes("OLD-CODE"), false);
-    assert.equal(html.includes("ຝາກສາຂາ:"), false);
     assert.equal(html.includes("ຝາກຂົນສົ່ງ:"), false);
   }
+});
+
+test("a bill without a branch prints its village as the branch", () => {
+  const branchOn = (row) => getTransportNotePrintHtml([{ transporters: ["Mixay Express"], ...row }]).match(/ສາຂາ: <strong>(.*?)<\/strong>/)[1];
+  assert.equal(branchOn({ branch: null, village: "ກາງ" }), "ບ້ານກາງ");
+  assert.equal(branchOn({ branch: " ", village: "ບ້ານ ກາງ" }), "ບ້ານ ກາງ");
+  assert.equal(branchOn({ branch: "ໃໝ່", village: "ກາງ" }), "ໃໝ່");
+  assert.equal(branchOn({ branch: null, village: null }), "-");
+});
+
+test("the word for branch is not printed twice", () => {
+  const branchOn = (branch) => getTransportNotePrintHtml([{ transporters: ["HAL Logistic"], branch, village: "ກາງ" }]).match(/ສາຂາ: <strong>(.*?)<\/strong>/)[1];
+  for (const [name, printed] of [["ສາຂາ ຫຼັກ3", "ຫຼັກ3"], ["ສາຂາບ້ານເວີນທາດ", "ບ້ານເວີນທາດ"], ["ສາຂາ: ສາຂາ ໃໝ່", "ໃໝ່"], ["ດົງໂດກ ສາຂາ 2", "ດົງໂດກ ສາຂາ 2"], ["ສາຂາ", "ສາຂາ"]])
+    assert.equal(branchOn(name), printed);
 });

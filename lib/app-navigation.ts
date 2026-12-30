@@ -17,6 +17,7 @@ export type NavigationIcon =
   | "QrCode"
   | "PackagePlus"
   | "Truck"
+  | "MapPin"
   | "ScanLine"
   | "PackageCheck"
   | "CheckCheck"
@@ -119,13 +120,16 @@ export const APP_NAVIGATION: NavItem[] = [
       { type: "link", href: "/settings/collars", label: "ລາຍການຄໍເສື້ອບວກເພີ່ມ", icon: "Settings2" },
       { type: "link", href: "/settings/production-collars", label: "ເພີ່ມຄໍເສື້ອ", icon: "Settings2" },
       { type: "link", href: "/settings/work-categories", label: "ປະເພດງານ", icon: "Settings2" },
+      { type: "link", href: "/settings/shipping-branches", label: "ຈັດການຂໍ້ມູນການຈັດສົ່ງ", icon: "Truck" },
       { type: "link", href: "/settings/bank-accounts", label: "ບັນຊີເງິນສົດ-ທະນາຄານ", icon: "Banknote" },
+      { type: "link", href: "/settings/delivery-locations", label: "ກວດເມືອງ-ແຂວງຈັດສົ່ງ", icon: "Settings2" },
     ],
   },
   { type: "link", href: "/inventory-qr", label: "ສ້າງ QR", icon: "QrCode" },
   { type: "link", href: "/factory-receipts", label: "ຮັບສິນຄ້າເຂົ້າ", icon: "PackagePlus" },
   { type: "link", href: "/factory-receipts/orders", label: "ລາຍການອໍເດີນຳເຂົ້າ", icon: "ClipboardList" },
   { type: "link", href: "/shipments", label: "ຈັດສົ່ງສິນຄ້າ", icon: "Truck" },
+  { type: "link", href: "/shipments/branches", label: "ທີ່ຢູ່ສາຂາຂົນສົ່ງ", icon: "MapPin" },
   { type: "link", href: "/shipments/notes", label: "ລາຍການໃບຝາກເຄື່ອງ", icon: "ReceiptText" },
   { type: "link", href: "/shipments/cod", label: "ລາຍການ COD", icon: "Banknote" },
   { type: "link", href: "/shipments/deposits/scan", label: "ສະແກນຢືນຢັນຝາກ", icon: "ScanLine" },

@@ -52,14 +52,14 @@ try {
       await page.getByLabel("ຈາກວັນທີ", { exact: true }).fill(from);
       await page.getByLabel("ຫາວັນທີ", { exact: true }).fill(to);
     };
-    const expense = page.getByText("ລາຍຈ່າຍລວມ", { exact: true }).first().locator("../..");
+    const expense = page.getByText("ລາຍຈ່າຍລວມ", { exact: true }).first().locator("..");
     const table = page.getByRole("table").first();
     await expect(expense).toContainText("3,250,000");
     await expect(table).toContainText("02/11/2026");
     await dates("2026-11-01", "2026-12-31");
     await expect(expense).toContainText("7,250,000");
     await expect(table).toContainText("Frozen November Employee");
-    const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /Export Excel/ }).click()]);
+    const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /Excel/ }).click()]);
     const book = XLSX.readFile(await download.path());
     const exported = XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]]);
     assert.deepEqual(exported.filter(row => row.source === "ເງິນເດືອນພະນັກງານ").map(row => row.amount).sort(), [3000000, 4000000]);

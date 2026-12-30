@@ -16,7 +16,8 @@ import { AreaPanel, getDistrictLabel } from "./_components/area-panel";
 import { CustomersPanel, type CustomerScope } from "./_components/customers-panel";
 import { OverviewPanel } from "./_components/overview-panel";
 import { Card, EmptyState, PAGE_SIZE, Pager, clampPage } from "./_components/ui";
-import { resolveLaosProvince } from "@/lib/laos-provinces";
+import { authenticatedFetch } from "@/lib/authenticated-fetch";
+import { correctionCodes, resolveDeliveryLocation, type LocationCorrection } from "@/lib/delivery-locations";
 import type { AppRole } from "@/lib/access-control";
 import {
   SHIPMENT_DELIVERY_METHOD_LABELS,
@@ -193,6 +194,7 @@ export default function CustomerDeliveryReportPage() {
   const [requesterOptions, setRequesterOptions] = useState<UserRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
+  const [correctionsFailed, setCorrectionsFailed] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
 
   const [fromDate, setFromDate] = useState(monthStart);
@@ -221,7 +223,7 @@ export default function CustomerDeliveryReportPage() {
     setLoading(true);
     setErr(null);
 
-    const [{ data: requestData, error: requestError }, { data: userData, error: userError }] = await Promise.all([
+    const [{ data: requestData, error: requestError }, { data: userData, error: userError }, corrections] = await Promise.all([
       fetchAllReportRows<ShipmentDeliveryRequestRow>((from, to) =>
         supabase
           .from("shipment_delivery_requests")
@@ -232,6 +234,10 @@ export default function CustomerDeliveryReportPage() {
           .returns<ShipmentDeliveryRequestRow[]>()
       ),
       supabase.from("users").select("id,full_name,role").order("full_name", { ascending: true }),
+      // Reviewed districts from the settings page. The report still works without them.
+      authenticatedFetch("/api/delivery-locations")
+        .then(async (response) => (response.ok ? ((await response.json()) as { corrections?: LocationCorrection[] }).corrections ?? [] : null))
+        .catch(() => null),
     ]);
 
     if (requestError) {
@@ -248,6 +254,8 @@ export default function CustomerDeliveryReportPage() {
       setRequesterOptions((userData ?? []) as UserRow[]);
     }
 
+    setCorrectionsFailed(!corrections);
+    const locationCodes = correctionCodes(corrections ?? []);
     const requestRows = (requestData ?? []) as ShipmentDeliveryRequestRow[];
     const userMap = new Map(((userData ?? []) as UserRow[]).map((user) => [user.id, user]));
     const orderIds = [...new Set(requestRows.map((row) => row.order_id).filter(Boolean))];
@@ -278,6 +286,9 @@ export default function CustomerDeliveryReportPage() {
     const mergedRows = requestRows.map((row) => {
       const order = ordersById.get(row.order_id);
       const location = getDeliveryMarketLocation(row);
+      const market = location.isStorePickup
+        ? location
+        : resolveDeliveryLocation({ id: row.id, province: row.transport_province, district: row.transport_city }, locationCodes, location);
       const requestedBy = row.requested_by_user_id ? userMap.get(row.requested_by_user_id) : null;
       const adminUser = order?.admin_user_id ? userMap.get(order.admin_user_id) : null;
       const receiverSummary =
@@ -300,8 +311,8 @@ export default function CustomerDeliveryReportPage() {
         transporter_summary: transporterSummary,
         order_date: order?.order_date || null,
         work_category: normalizeOrderWorkCategory(order?.work_category),
-        market_province: resolveLaosProvince(location.province)?.name || location.province,
-        market_district: location.district,
+        market_province: market.province,
+        market_district: market.district,
         is_store_pickup: location.isStorePickup,
         shirt_quantity: Math.max(0, Number(order?.short_qty) || 0) + Math.max(0, Number(order?.long_qty) || 0) + Math.max(0, Number(order?.free_qty) || 0),
         order_net_total: Number(order?.net_total) || 0,
@@ -597,6 +608,9 @@ export default function CustomerDeliveryReportPage() {
       </div>
 
       <div role="tabpanel" id="report-panel" aria-labelledby={`tab-${tab}`} className="space-y-4">
+        {correctionsFailed && !loading ? (
+          <p role="alert" className="rounded-xl bg-amber-50 p-3 text-xs text-amber-800">ໂຫຼດເມືອງທີ່ແກ້ໄຂໄວ້ບໍ່ສຳເລັດ ລາຍງານນີ້ໃຊ້ການເຊື່ອມອັດຕະໂນມັດເທົ່ານັ້ນ</p>
+        ) : null}
         {tab !== "deliveries" && !loading ? (
           <>
             {statusFilter !== "all" && statusFilter !== "delivered" ? (

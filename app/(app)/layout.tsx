@@ -18,6 +18,7 @@ import {
   PackagePlus,
   QrCode,
   Truck,
+  MapPin,
   Factory,
   BellRing,
   Menu,
@@ -82,6 +83,7 @@ const NAV_ICONS = {
   QrCode,
   PackagePlus,
   Truck,
+  MapPin,
   ScanLine,
   PackageCheck,
   CheckCheck,
@@ -107,6 +109,7 @@ function NavCountBadge({ count }: { count: number }) {
 
 function isNavLinkActive(pathname: string, href: string) {
   if (href === "/factory-production-queue" && (pathname.startsWith("/factory-production-queue/records") || pathname.startsWith("/factory-production-queue/activity"))) return false;
+  if (href === "/shipments" && pathname.startsWith("/shipments/branches")) return false;
   if (href === "/shipments/approvals" && pathname.startsWith("/shipments/approvals/history")) return false;
   if (href === "/factory-deposit-orders" && (pathname.startsWith("/factory-deposit-orders/agents") || pathname.startsWith("/factory-deposit-orders/assets"))) return false;
   return pathname === href || (href !== "/shirt-catalog" && pathname.startsWith(`${href}/`));

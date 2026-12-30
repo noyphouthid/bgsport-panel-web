@@ -9,6 +9,7 @@ import { TransportBranchPicker } from "./_components/transport-branch-picker";
 import { ShipmentPaymentFields } from "./_components/shipment-payment-fields";
 import { isPassengerBusTransport } from "@/lib/transport-notes";
 import { ensureTransportBranchCodeStorage } from "@/lib/transport-branch-code";
+import { hasTransportVillageStorage, TRANSPORT_VILLAGE_MIGRATION } from "@/lib/transport-village";
 import { buildShipmentPayment, getShipmentPaymentParts, getShipmentRecordMethods } from "@/lib/shipment-payment";
 import { getPaymentMethodsLabel } from "@/lib/shipped-order-report";
 import { ensureTransportCodStorage, validateTransportCod } from "@/lib/transport-cod";
@@ -138,6 +139,7 @@ export default function ShipmentsPage() {
   const [transportBranchCode, setTransportBranchCode] = useState("");
   const [transportCity, setTransportCity] = useState("");
   const [transportProvince, setTransportProvince] = useState("");
+  const [transportVillage, setTransportVillage] = useState({ name: "", code: "" });
   const [transportProviders, setTransportProviders] = useState<string[]>([]);
   const [transportChargeMode, setTransportChargeMode] = useState<TransportChargeMode>("destination");
   const [transportCodAmount, setTransportCodAmount] = useState(0);
@@ -220,6 +222,7 @@ export default function ShipmentsPage() {
     setTransportBranchCode("");
     setTransportCity("");
     setTransportProvince("");
+    setTransportVillage({ name: "", code: "" });
     setTransportProviders([]);
     setTransportChargeMode("destination");
     setTransportCodAmount(0);
@@ -240,6 +243,7 @@ export default function ShipmentsPage() {
     setTransportBranchCode(isPassengerBusTransport(request.transport_providers || []) ? "" : request.transport_branch_code || "");
     setTransportCity(request.transport_city || "");
     setTransportProvince(request.transport_province || "");
+    setTransportVillage({ name: request.transport_village || "", code: request.transport_village_code || "" });
     setTransportProviders(Array.isArray(request.transport_providers) ? request.transport_providers : []);
     setTransportChargeMode(request.transport_charge_mode === "origin" ? "origin" : "destination");
     setTransportCodAmount(request.transport_cod_enabled === true ? Number(request.transport_cod_amount) || 0 : 0);
@@ -496,12 +500,12 @@ export default function ShipmentsPage() {
         toast.error(codError);
         return;
       }
-      if (passengerBus && !transportBranch.trim()) {
-        toast.error("ກະລຸນາປ້ອນບ່ອນຝາກລົງ");
+      if (passengerBus && !transportVillage.code) {
+        toast.error("ກະລຸນາເລືອກແຂວງ, ເມືອງ ແລະ ບ້ານຂອງບ່ອນສົ່ງ");
         return;
       }
       if (!transportCity.trim() || !transportProvince.trim()) {
-        toast.error("ກະລຸນາປ້ອນເມືອງ ແລະ ແຂວງຂອງບ່ອນສົ່ງ");
+        toast.error("ກະລຸນາເລືອກແຂວງ ແລະ ເມືອງຂອງບ່ອນສົ່ງ");
         return;
       }
       if (!transportReceiverName.trim()) {
@@ -522,6 +526,8 @@ export default function ShipmentsPage() {
     try {
       if (codEnabled) await ensureTransportCodStorage(supabase, true);
       if (deliveryMethod === "transport" && branchCode) await ensureTransportBranchCodeStorage(supabase, true);
+      const wantsVillage = deliveryMethod === "transport" ? Boolean(transportVillage.code) || activeRequest?.transport_village_code !== undefined : activeRequest?.transport_village_code !== undefined;
+      const savesVillage = wantsVillage && await hasTransportVillageStorage(supabase, true);
       const scheduledAtIso = new Date(shippedAt).toISOString();
       const paymentAtIso = paymentAmount > 0 ? new Date(paymentDate).toISOString() : null;
       // Fail before uploading files if this database has not been migrated yet.
@@ -582,6 +588,10 @@ export default function ShipmentsPage() {
         ...(branchCode || activeRequest?.transport_branch_code !== undefined ? { transport_branch_code: deliveryMethod === "transport" ? branchCode || null : null } : {}),
         transport_city: deliveryMethod === "transport" ? transportCity.trim() : null,
         transport_province: deliveryMethod === "transport" ? transportProvince.trim() : null,
+        ...(savesVillage ? {
+          transport_village: deliveryMethod === "transport" ? transportVillage.name || null : null,
+          transport_village_code: deliveryMethod === "transport" ? transportVillage.code || null : null,
+        } : {}),
         transport_providers: deliveryMethod === "transport" ? transportProviders : [],
         transport_charge_mode: deliveryMethod === "transport" ? transportChargeMode : null,
         ...(codEnabled || activeRequest?.transport_cod_enabled !== undefined ? { transport_cod_enabled: codEnabled, transport_cod_amount: codAmount } : {}),
@@ -640,6 +650,7 @@ export default function ShipmentsPage() {
             ...(branchCode || linkedTransportNote?.branch_code !== undefined ? { branch_code: branchCode || null } : {}),
             city: transportCity.trim() || null,
             province: transportProvince.trim() || null,
+            ...(savesVillage ? { village: transportVillage.name || null, village_code: transportVillage.code || null } : {}),
             transporters: transportProviders,
             shipping_charge_mode: transportChargeMode,
             ...(codEnabled || linkedTransportNote?.cod_enabled !== undefined ? { cod_enabled: codEnabled, cod_amount: codAmount } : {}),
@@ -676,6 +687,7 @@ export default function ShipmentsPage() {
           ? `ບັນທຶກບິນ ແລະ ການຈັດສົ່ງສຳລັບ ${active.order.order_code} ແລ້ວ`
           : `ບັນທຶກຮ່າງການຈັດສົ່ງສຳລັບ ${active.order.order_code} ແລ້ວ`
       );
+      if (deliveryMethod === "transport" && transportVillage.code && !savesVillage) toast("ບັນທຶກບິນແລ້ວ ແຕ່ບໍ່ມີບ້ານ: ກະລຸນາອັບເດດຖານຂໍ້ມູນ (" + TRANSPORT_VILLAGE_MIGRATION + ")");
       markClean();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "ບັນທຶກຮ່າງການຈັດສົ່ງບໍ່ສຳເລັດ");
@@ -1188,13 +1200,14 @@ export default function ShipmentsPage() {
                     </label>
                     <div className="sm:col-span-2">
                       <TransportBranchPicker
-                        value={{ branch: transportBranch, branchCode: transportBranchCode, city: transportCity, province: transportProvince, transporters: transportProviders }}
+                        value={{ branch: transportBranch, branchCode: transportBranchCode, city: transportCity, province: transportProvince, village: transportVillage.name, villageCode: transportVillage.code, transporters: transportProviders }}
                         disabled={requestSubmitted}
                         onChange={(address) => {
                           setTransportBranch(address.branch);
                           setTransportBranchCode(address.branchCode);
                           setTransportCity(address.city);
                           setTransportProvince(address.province);
+                          setTransportVillage({ name: address.village, code: address.villageCode });
                           setTransportProviders(address.transporters);
                         }}
                       />

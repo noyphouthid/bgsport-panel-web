@@ -7,9 +7,10 @@ const TABS = [
   ["collars", "ລາຍການຄໍເສື້ອບວກເພີ່ມ"],
   ["production-collars", "ເພີ່ມຄໍເສື້ອ"],
   ["work-categories", "ປະເພດງານ"],
+  ["shipping-branches", "ຈັດການຂໍ້ມູນການຈັດສົ່ງ"],
 ];
-// Money settings are superadmin only, like the page itself.
-const SUPERADMIN_TABS = [["bank-accounts", "ບັນຊີເງິນສົດ-ທະນາຄານ"]];
+// Superadmin only, like the pages themselves.
+const SUPERADMIN_TABS = [["bank-accounts", "ບັນຊີເງິນສົດ-ທະນາຄານ"], ["delivery-locations", "ກວດເມືອງ-ແຂວງຈັດສົ່ງ"]];
 
 export function SettingsTabs({ active }: { active: string }) {
   const viewer = useViewerProfile();
