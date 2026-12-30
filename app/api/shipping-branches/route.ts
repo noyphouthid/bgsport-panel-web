@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getActorFromAuthHeader } from "@/lib/admin-api-auth";
+import { getPageActor } from "@/lib/page-access";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { fetchAllReportRows } from "@/lib/report-query";
 import { loadCarriers } from "@/lib/shipping-carriers";
@@ -19,7 +19,7 @@ const dbError = (error: { code?: string; message: string }, message: string) =>
   ["42703", "42P01", "PGRST204", "PGRST205", "23514"].includes(error.code || "") ? fail(`ກະລຸນາອັບເດດຖານຂໍ້ມູນກ່ອນ (${SHIPPING_BRANCH_MIGRATION})`, 409) : fail(message, 500);
 
 async function setup(req: NextRequest) {
-  const actor = await getActorFromAuthHeader(req.headers.get("authorization"), ["superadmin", "manager"]);
+  const actor = await getPageActor(req.headers.get("authorization"), "/settings/shipping-branches");
   if (!actor) return { error: fail("ບໍ່ມີສິດຈັດການສາຂາ", 403) };
   const db = getSupabaseAdmin();
   if (!db) return { error: fail("missing_server_env", 500) };

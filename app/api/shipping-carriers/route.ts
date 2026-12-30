@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getActorFromAuthHeader } from "@/lib/admin-api-auth";
+import { getPageActor } from "@/lib/page-access";
 import { loadCarriers, SHIPPING_CARRIER_MIGRATION, validateCarrierName } from "@/lib/shipping-carriers";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
@@ -24,7 +25,7 @@ export async function GET(req: NextRequest) {
 }
 
 async function setup(req: NextRequest) {
-  if (!(await getActorFromAuthHeader(req.headers.get("authorization"), ["superadmin", "manager"]))) return { error: fail("ບໍ່ມີສິດຈັດການຂົນສົ່ງ", 403) };
+  if (!(await getPageActor(req.headers.get("authorization"), "/settings/shipping-branches"))) return { error: fail("ບໍ່ມີສິດຈັດການຂົນສົ່ງ", 403) };
   const db = getSupabaseAdmin();
   if (!db) return { error: fail("missing_server_env", 500) };
   const body = await req.json().catch(() => null);

@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getActorFromAuthHeader } from "@/lib/admin-api-auth";
+import { getPageActor } from "@/lib/page-access";
+import { loadCarriers } from "@/lib/shipping-carriers";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { fetchAllReportRows, fetchReportRowsByIds } from "@/lib/report-query";
 import { buildBranchDistrictLookup, DELIVERY_LOCATION_MIGRATION, validateLocationCorrections, type LocationBill, type LocationCorrection } from "@/lib/delivery-locations";
@@ -8,6 +10,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const headers = { "Cache-Control": "private, no-store" };
+const SETTINGS_PAGE = "/settings/delivery-locations";
 const COLUMNS = "match_key,district_code,updated_by_name,updated_at";
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status, headers });
 const isMissing = (error: { message: string; code?: string }) => ["42P01", "PGRST205"].includes(error.code || "");
@@ -21,10 +24,11 @@ type RequestRow = {
 type BranchRow = Parameters<typeof buildBranchDistrictLookup>[0][number];
 
 // Corrections for the delivery report. With ?view=review, also every transport
-// bill for the settings page (superadmin only).
+// bill for the settings page (whoever may open that page).
 export async function GET(req: NextRequest) {
   const review = req.nextUrl.searchParams.get("view") === "review";
-  const actor = await getActorFromAuthHeader(req.headers.get("authorization"), review ? ["superadmin"] : ["superadmin", "admin", "manager", "accountant"]);
+  const auth = req.headers.get("authorization");
+  const actor = review ? await getPageActor(auth, SETTINGS_PAGE) : await getActorFromAuthHeader(auth, ["superadmin", "admin", "manager", "accountant"]);
   if (!actor) return fail("ບໍ່ມີສິດເຂົ້າເຖິງຂໍ້ມູນນີ້", 403);
   const db = getSupabaseAdmin();
   if (!db) return fail("missing_server_env", 500);
@@ -36,23 +40,24 @@ export async function GET(req: NextRequest) {
   const base = { ready, migration: DELIVERY_LOCATION_MIGRATION, corrections: corrections.data ?? [] };
   if (!review) return NextResponse.json(base, { headers });
 
-  const [requests, branches] = await Promise.all([
+  const [requests, branches, carriers] = await Promise.all([
     fetchAllReportRows<RequestRow>((from, to) =>
       db.from("shipment_delivery_requests")
         .select("id,request_no,order_id,delivery_scheduled_at,transport_branch,transport_branch_code,transport_city,transport_province,transport_providers")
         .eq("delivery_method", "transport").order("id").range(from, to)),
     fetchAllReportRows<BranchRow>((from, to) =>
       db.from("shipping_branches").select("company,branch_code,branch_name,province,district").order("id").range(from, to)),
+    loadCarriers(db).catch(() => null),
   ]);
   if (requests.error) return fail("ໂຫຼດໃບຈັດສົ່ງບໍ່ສຳເລັດ", 500);
-  if (branches.error) return fail("ໂຫຼດສາຂາຂົນສົ່ງບໍ່ສຳເລັດ", 500);
+  if (branches.error || !carriers) return fail("ໂຫຼດສາຂາຂົນສົ່ງບໍ່ສຳເລັດ", 500);
   const orders = await fetchReportRowsByIds<{ id: string; order_code: string }>(
     (requests.data ?? []).map((row) => row.order_id || ""),
     (ids) => db.from("orders").select("id,order_code").in("id", ids),
   );
   if (orders.error) return fail("ໂຫຼດອໍເດີບໍ່ສຳເລັດ", 500);
   const orderCodes = new Map((orders.data ?? []).map((order) => [order.id, order.order_code]));
-  const branchDistrict = buildBranchDistrictLookup(branches.data ?? []);
+  const branchDistrict = buildBranchDistrictLookup(branches.data ?? [], carriers.carriers);
   const bills: LocationBill[] = (requests.data ?? []).map((row) => ({
     id: row.id,
     requestNo: row.request_no,
@@ -68,8 +73,8 @@ export async function GET(req: NextRequest) {
 }
 
 async function setup(req: NextRequest) {
-  const actor = await getActorFromAuthHeader(req.headers.get("authorization"), ["superadmin"]);
-  if (!actor) return { error: fail("ສະເພາະ superadmin ເທົ່ານັ້ນ", 403) };
+  const actor = await getPageActor(req.headers.get("authorization"), SETTINGS_PAGE);
+  if (!actor) return { error: fail("ບໍ່ມີສິດແກ້ໄຂຂໍ້ມູນນີ້", 403) };
   const db = getSupabaseAdmin();
   if (!db) return { error: fail("missing_server_env", 500) };
   return { db, actor };

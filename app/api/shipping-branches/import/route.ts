@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { getActorFromAuthHeader } from "@/lib/admin-api-auth";
 import { IMPORT_LIMIT, planBranchImport, type ImportRow } from "@/lib/branch-import";
 import { MANAGED_BRANCH_COLUMNS, SHIPPING_BRANCH_MIGRATION, type ManagedBranchRow } from "@/lib/branch-settings";
 import villageData from "@/lib/data/laos-villages.json";
 import { parseLaosVillages } from "@/lib/laos-villages";
+import { getPageActor } from "@/lib/page-access";
 import { fetchAllReportRows } from "@/lib/report-query";
 import { loadCarriers } from "@/lib/shipping-carriers";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
@@ -21,7 +21,7 @@ const text = (value: unknown) => (typeof value === "string" ? value.slice(0, 500
 // answer is the preview. With commit the file is checked again and the good rows
 // are saved in one statement, so a failure saves none of them.
 export async function POST(req: NextRequest) {
-  if (!(await getActorFromAuthHeader(req.headers.get("authorization"), ["superadmin", "manager"]))) return fail("ບໍ່ມີສິດຈັດການສາຂາ", 403);
+  if (!(await getPageActor(req.headers.get("authorization"), "/settings/shipping-branches"))) return fail("ບໍ່ມີສິດຈັດການສາຂາ", 403);
   const db = getSupabaseAdmin();
   if (!db) return fail("missing_server_env", 500);
   const body = await req.json().catch(() => null);
