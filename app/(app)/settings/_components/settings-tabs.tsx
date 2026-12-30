@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { canAccessPath } from "@/lib/access-control";
 import { useViewerProfile } from "@/lib/viewer-profile";
 
 const TABS = [
@@ -8,13 +9,14 @@ const TABS = [
   ["production-collars", "ເພີ່ມຄໍເສື້ອ"],
   ["work-categories", "ປະເພດງານ"],
   ["shipping-branches", "ຈັດການຂໍ້ມູນການຈັດສົ່ງ"],
+  ["bank-accounts", "ບັນຊີເງິນສົດ-ທະນາຄານ"],
+  ["delivery-locations", "ກວດເມືອງ-ແຂວງຈັດສົ່ງ"],
 ];
-// Superadmin only, like the pages themselves.
-const SUPERADMIN_TABS = [["bank-accounts", "ບັນຊີເງິນສົດ-ທະນາຄານ"], ["delivery-locations", "ກວດເມືອງ-ແຂວງຈັດສົ່ງ"]];
 
 export function SettingsTabs({ active }: { active: string }) {
   const viewer = useViewerProfile();
-  const tabs = viewer?.role === "superadmin" ? [...TABS, ...SUPERADMIN_TABS] : TABS;
+  // Only the pages this user may open, including grants from /users/permissions.
+  const tabs = TABS.filter(([key]) => viewer && canAccessPath(`/settings/${key}`, viewer.role, viewer.permission_settings));
   return (
     <nav aria-label="ຕັ້ງຄ່າເອກະສານ" className="flex flex-wrap gap-2">
       {tabs.map(([key, label]) => (

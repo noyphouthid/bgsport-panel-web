@@ -1,4 +1,4 @@
-import { branchProviderForTransporter } from "@/lib/transport-branches";
+import { branchProviderForTransporter, type Carrier } from "@/lib/transport-branches";
 import { canonicalLaosLocation, LAOS_DISTRICTS, resolveLaosDistrict } from "@/lib/laos-districts";
 import { LAOS_PROVINCES } from "@/lib/laos-provinces";
 
@@ -80,8 +80,9 @@ export function validateLocationCorrections(value: unknown):
 
 type BranchRow = { company: string; branch_code: string | null; branch_name: string; province: string | null; district: string | null };
 
-/** Finds the district of the carrier branch on a bill. Ambiguous branches give no answer. */
-export function buildBranchDistrictLookup(branches: readonly BranchRow[]) {
+/** Finds the district of the carrier branch on a bill, also for carriers the shop added. Ambiguous branches give no answer. */
+export function buildBranchDistrictLookup(branches: readonly BranchRow[], shopCarriers: readonly Pick<Carrier, "company" | "transporter">[] = []) {
+  const shopCompany = new Map(shopCarriers.map((carrier) => [carrier.transporter, carrier.company.toLowerCase()]));
   const index = new Map<string, string | null>();
   const add = (key: string, code: string) => index.set(key, index.has(key) && index.get(key) !== code ? null : code);
   for (const branch of branches) {
@@ -92,7 +93,7 @@ export function buildBranchDistrictLookup(branches: readonly BranchRow[]) {
     add(`${company}|name|${cleanLocationText(branch.branch_name)}`, code);
   }
   return (carriers: readonly string[], branchCode: string | null | undefined, branchName: string | null | undefined) => {
-    const company = carriers.length === 1 ? branchProviderForTransporter(carriers[0]) : null;
+    const company = carriers.length === 1 ? branchProviderForTransporter(carriers[0]) ?? shopCompany.get(carriers[0]) : null;
     if (!company) return null;
     return (branchCode && index.get(`${company}|code|${branchCode.trim()}`)) || index.get(`${company}|name|${cleanLocationText(branchName)}`) || null;
   };

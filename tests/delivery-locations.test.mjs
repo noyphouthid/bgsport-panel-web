@@ -53,23 +53,36 @@ test("invalid corrections are refused, and text without letters needs a bill cor
   assert.equal(lib.validateLocationCorrections([{ kind: "bill", requestId: id(1), code: "0106" }]).rows[0].match_key, `bill:${id(1)}`);
 });
 
-test("the review page is superadmin only, even with a permission override", () => {
+test("the review page is superadmin only until a superadmin grants it", () => {
   const permissions = load("../lib/user-permissions.ts", { "@/lib/app-navigation": load("../lib/app-navigation.ts") });
   const { canAccessPath } = load("../lib/access-control.ts", { "@/lib/user-permissions": permissions });
   const path = "/settings/delivery-locations";
   assert.equal(canAccessPath(path, "superadmin"), true);
-  for (const role of ["admin", "manager", "accountant", "staff", "agent"]) assert.equal(canAccessPath(path, role, { access: { [path]: "allow" } }), false, role);
+  for (const role of ["admin", "manager", "accountant", "staff", "agent"]) {
+    assert.equal(canAccessPath(path, role), false, role);
+    assert.equal(canAccessPath(path, role, { access: { [path]: "allow" } }), role !== "agent", role);
+  }
 });
 
-test("only a superadmin can review or write corrections", async () => {
+test("reviewing and writing corrections follow access to the settings page", async () => {
   const asked = [];
   const route = load("../app/api/delivery-locations/route.ts", {
     "next/server": { NextResponse: { json: (body, init) => ({ body, status: init?.status ?? 200 }) } },
-    "@/lib/admin-api-auth": { getActorFromAuthHeader: async (_header, roles) => { asked.push(roles); return null; } },
+    "@/lib/admin-api-auth": { getActorFromAuthHeader: () => assert.fail("review and writes check the page") },
+    "@/lib/page-access": { getPageActor: async (_header, page) => { asked.push(page); return null; } },
     "@/lib/supabase-admin": { getSupabaseAdmin: () => assert.fail("no database access without an actor") },
-    "@/lib/report-query": {}, "@/lib/delivery-locations": lib,
+    "@/lib/report-query": {}, "@/lib/shipping-carriers": {}, "@/lib/delivery-locations": lib,
   });
   const req = (query = "") => ({ headers: new Headers(), nextUrl: new URL(`http://x/api${query}`) });
   for (const call of [route.GET(req("?view=review")), route.PUT(req()), route.DELETE(req())]) assert.equal((await call).status, 403);
-  assert.deepEqual(asked, [["superadmin"], ["superadmin"], ["superadmin"]]);
+  assert.deepEqual(asked, Array(3).fill("/settings/delivery-locations"));
+});
+
+test("bills of a carrier the shop added find their branch district", () => {
+  const row = { company: "C-1A2B3C4D", branch_code: "JT-1", branch_name: "ດົງໂດກ", province: "ນະຄອນຫຼວງວຽງຈັນ", district: "ໄຊທານີ" };
+  const find = lib.buildBranchDistrictLookup([row], [{ company: row.company, transporter: "J&T Express" }]);
+  assert.equal(find(["J&T Express"], "JT-1", null), "0106");
+  assert.equal(find(["J&T Express"], null, "ດົງໂດກ"), "0106");
+  assert.equal(find(["Unknown"], "JT-1", null), null);
+  assert.equal(find(["J&T Express", "HAL Logistic"], "JT-1", null), null);
 });
