@@ -11,6 +11,7 @@ import { primaryClass, secondaryClass } from "../_components/ui";
 
 const LINE = "#c4c8c4", DARK = "#6b716c", FILL = "#f0f1f0";
 const ROWS_HEIGHT = 146;
+export const PAYSLIP_WIDTH = 794, PAYSLIP_HEIGHT = 559;
 type Slip = Pick<PaySlip, "pr_no" | "status" | "month_key" | "pay_date" | "period_start" | "period_end">;
 
 const Info = ({ label, width, children }: { label: string; width: number; children: ReactNode }) => (
@@ -18,7 +19,7 @@ const Info = ({ label, width, children }: { label: string; width: number; childr
 );
 
 /** A5 landscape, 210 x 148 mm at 96 dpi. Every figure comes from the pay form. */
-function Payslip({ slip, line, year }: { slip: Slip; line: PayLine; year: ReturnType<typeof yearToDate> }) {
+export function Payslip({ slip, line, year, logoSrc }: { slip: Slip; line: PayLine; year: ReturnType<typeof yearToDate>; logoSrc?: string }) {
   const { income, deductions } = slipRows(line);
   const count = Math.max(income.length, deductions.length);
   // Rows tighten when there are many items, so the slip always stays one page.
@@ -32,9 +33,9 @@ function Payslip({ slip, line, year }: { slip: Slip; line: PayLine; year: Return
     ["ປະກັນສັງຄົມສະສົມ (ກີບ)", formatAmount(year.social_security)], ["ຍອດຫັກສະສົມ (ກີບ)", formatAmount(year.other)], ["ລາຍເຊັນຜູ້ຮັບເງິນ", ""],
   ];
   return (
-    <article data-payslip style={{ position: "relative", width: 794, height: 559, boxSizing: "border-box", overflow: "hidden", padding: "20px 28px", background: "#fff", color: "#1c211d", fontSize: 13, lineHeight: 1.45 }}>
+    <article data-payslip style={{ position: "relative", width: PAYSLIP_WIDTH, height: PAYSLIP_HEIGHT, boxSizing: "border-box", overflow: "hidden", padding: "20px 28px", background: "#fff", color: "#1c211d", fontSize: 13, lineHeight: 1.45 }}>
       <div style={{ display: "flex", gap: 16, borderBottom: `1px solid ${LINE}`, paddingBottom: 10 }}>
-        <Image src={bgSportLogo} alt="BG Sport" loading="eager" unoptimized style={{ flex: "none", width: 84, height: "auto", alignSelf: "flex-start", marginTop: 4 }} />
+        <Image src={logoSrc ?? bgSportLogo} width={bgSportLogo.width} height={bgSportLogo.height} alt="BG Sport" loading="eager" unoptimized style={{ flex: "none", width: 84, height: "auto", alignSelf: "flex-start", marginTop: 4 }} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 15, fontWeight: 700 }}>BG SPORT (ບີຈີ ສະປອດ)</div>
           <div style={{ fontWeight: 600 }}>ຂໍ້ມູນພະນັກງານ</div>

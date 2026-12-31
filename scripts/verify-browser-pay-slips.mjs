@@ -1,6 +1,8 @@
 // Local browser verification with a mocked backend; nothing reaches Supabase.
 // node scripts/verify-browser-pay-slips.mjs /path/to/playwright/test.mjs [screenshot folder]
 import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
+import { unzipSync } from "fflate";
 const { chromium, expect } = await import(process.argv[2] || "playwright/test");
 process.loadEnvFile(new URL("../.env.local", import.meta.url));
 const shots = process.argv[3];
@@ -94,6 +96,50 @@ try {
   assert.equal(boxes.length, 1, "one page");
   assert.ok(Math.abs(boxes[0][0] - 595) < 2 && Math.abs(boxes[0][1] - 420) < 2, `A5 landscape: ${boxes[0]}`);
   await page.getByRole("button", { name: "ປິດ", exact: true }).click();
+
+  // Payslip files: one per employee, and every employee in one ZIP
+  const fetchFile = async (name) => {
+    const download = page.waitForEvent("download", { timeout: 30000 });
+    await page.getByRole("button", { name, exact: true }).click();
+    const file = await download;
+    return { name: file.suggestedFilename(), bytes: new Uint8Array(readFileSync(await file.path())) };
+  };
+  const checkFile = (name, bytes) => {
+    if (shots) writeFileSync(`${shots}/${name}`, bytes);
+    if (name.endsWith(".jpg")) return assert.deepEqual([...bytes.slice(0, 3)], [0xff, 0xd8, 0xff]);
+    const text = Buffer.from(bytes).toString("latin1");
+    const pages = [...text.matchAll(/\/MediaBox\s*\[\s*0 0 ([\d.]+) ([\d.]+)/g)];
+    assert.equal(pages.length, 1, "one payslip per PDF");
+    assert.ok(Math.abs(pages[0][1] - 595) < 2 && Math.abs(pages[0][2] - 420) < 2, "A5 landscape");
+  };
+  const original = [...slips[1].lines];
+  slips[1].lines.push(line(54, employees[2], { items: [{ benefit_id: uuid(11), code: "BO", name: "ເປີເຊັນຂາຍ", kind: "add", amount: 800000 }], gross: 5800000, net: 5800000 }), line(55, employees[2], { gross: 5000000 }));
+  await page.reload();
+  // A stylesheet from another origin, as browser extensions add, must not raise an error.
+  await context.route("https://other-origin.invalid/**", (route) => route.fulfill({ contentType: "text/css", body: ".x{color:red}" }));
+  await page.addStyleTag({ url: "https://other-origin.invalid/extension.css" });
+  assert.ok(await page.evaluate(() => [...document.styleSheets].some((sheet) => { try { return !sheet.cssRules; } catch { return true; } })), "the stylesheet is unreadable");
+  const consoleErrors = [];
+  const onConsole = (message) => { if (message.type() === "error") consoleErrors.push(message.text()); };
+  page.on("console", onConsole);
+  for (const [format, ext] of [["JPG", "jpg"], ["PDF", "pdf"]]) {
+    const one = await fetchFile(`ດາວໂຫຼດ ${format} ແກະນ້ອຍ`);
+    assert.equal(one.name, `PR00001_PT01_ແກະນ້ອຍ.${ext}`);
+    checkFile(one.name, one.bytes);
+    const zip = await fetchFile(`ໃບຈ່າຍ ${format} ທັງໝົດ (3)`);
+    assert.equal(zip.name, `payslips-2026-12-${ext}.zip`);
+    const files = unzipSync(zip.bytes);
+    assert.deepEqual(Object.keys(files).sort(), [`PR00001_DS01_ຄຳພອນ-2.${ext}`, `PR00001_DS01_ຄຳພອນ.${ext}`, `PR00001_PT01_ແກະນ້ອຍ.${ext}`]);
+    for (const [name, bytes] of Object.entries(files)) checkFile(name, bytes);
+  }
+  page.off("console", onConsole);
+  assert.deepEqual(consoleErrors, []);
+  await shot("payroll-downloads");
+  await page.getByRole("combobox", { name: "ພະແນກ", exact: true }).selectOption("ວາງຜະລິດ");
+  await expect(page.getByRole("button", { name: "ໃບຈ່າຍ JPG ທັງໝົດ (1)" })).toBeVisible();
+  assert.equal(writes.length, 0, "downloading changes nothing");
+  slips[1].lines = original;
+  await page.reload();
 
   // Cancel one employee, then a whole slip
   await page.getByRole("button", { name: "ຍົກເລີກ ແກະນ້ອຍ" }).click();

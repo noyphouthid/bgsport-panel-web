@@ -130,6 +130,7 @@ const HISTORY_ACTION_LABELS: Record<string, string> = {
   return_to_draft: "ສົ່ງກັບໃຫ້ແກ້ໄຂ",
   agent_withdraw: "ຕົວແທນຖອນຄືນມາແກ້ໄຂ",
   cancel_print: "ຍົກເລີກການພິມ",
+  sync_from_order: "ອັບເດດຈາກໜ້າແກ້ໄຂອໍເດີ",
   cancel: "ຍົກເລີກ",
   delete: "ລົບ",
 };

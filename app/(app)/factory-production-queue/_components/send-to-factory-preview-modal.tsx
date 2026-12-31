@@ -137,16 +137,13 @@ function getUserDisplayName(userId: string | null, userNameMap: Map<string, stri
   return userNameMap.get(userId) || "-";
 }
 
+// Plus sizes (3XL-6XL) are already included in the short/long/free counts.
 function getShirtTotalQty(deposit: QueueDepositRow | null) {
   if (!deposit) return 0;
   return (
     (Number(deposit.short_qty) || 0) +
     (Number(deposit.long_qty) || 0) +
-    (Number(deposit.free_qty) || 0) +
-    (Number(deposit.qty_3xl) || 0) +
-    (Number(deposit.qty_4xl) || 0) +
-    (Number(deposit.qty_5xl) || 0) +
-    (Number(deposit.qty_6xl) || 0)
+    (Number(deposit.free_qty) || 0)
   );
 }
 
