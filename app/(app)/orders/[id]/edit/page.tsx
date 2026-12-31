@@ -44,6 +44,7 @@ import { getMissingOrderCollarFieldsMessage, isMissingOrderCollarFieldsError } f
 import { canEditWithPermissions, normalizeUserPermissionSettings, type UserPermissionSettings } from "@/lib/user-permissions";
 import { authenticatedFetch } from "@/lib/authenticated-fetch";
 import type { ReceivingAccount } from "@/lib/money-accounts";
+import { getProductionItemTotal, parseProductionItems } from "@/lib/production-sheet";
 
 type OrderDetail = {
   id: string;
@@ -206,6 +207,9 @@ type ShipmentMediaInfo = {
 };
 
 type LinkedDepositMediaInfo = {
+  deposit_id: string | null;
+  // Shirts in the production sheet's size list; null when the deposit has no size list.
+  size_list_qty: number | null;
   mockup_urls: string[];
   transfer_slip_urls: string[];
   sleeve_type: "short" | "long" | "mixed" | null;
@@ -669,7 +673,12 @@ export default function EditOrderPage() {
       .map((item) => toDisplayMediaUrl(item.file_url) || null)
       .filter((item): item is string => Boolean(item));
 
+    const hasSizeList = Array.isArray(row.production_items) && row.production_items.length > 0;
     setLinkedDepositMedia({
+      deposit_id: row.id || null,
+      size_list_qty: hasSizeList
+        ? parseProductionItems(row.production_items, "short", "crew").reduce((sum, item) => sum + getProductionItemTotal(item), 0)
+        : null,
       mockup_urls: extractProductionMockupUrls(row.production_items),
       transfer_slip_urls:
         transferSlipUrls.length > 0
@@ -1166,6 +1175,29 @@ export default function EditOrderPage() {
     return nextItems;
   };
 
+  // Copies the saved order to the deposit it came from. The order itself is already
+  // saved, so a failure only warns; saving again retries.
+  const syncLinkedDeposit = async () => {
+    if (!linkedDepositMedia?.deposit_id) return;
+    if (isAgentViewer) {
+      toast("ບັນທຶກອໍເດີແລ້ວ ແຕ່ໃບມັດຈຳສັ່ງຜະລິດຕ້ອງໃຫ້ທີມງານ BG SPORT ອັບເດດ", { duration: 8000 });
+      return;
+    }
+    const { data, error } = await supabase.rpc("sync_order_to_factory_deposit", { p_order_id: orderId });
+    if (error) {
+      toast.error(
+        error.code === "PGRST202"
+          ? "ບັນທຶກອໍເດີແລ້ວ ແຕ່ໃບມັດຈຳຍັງບໍ່ອັບເດດ: ກະລຸນາລັນ 20270107_sync_order_edit_to_deposit.sql ໃນ Supabase SQL Editor"
+          : `ບັນທຶກອໍເດີແລ້ວ ແຕ່ອັບເດດໃບມັດຈຳບໍ່ສຳເລັດ ກະລຸນາກົດບັນທຶກອີກຄັ້ງ: ${error.message}`,
+        { duration: 10000 }
+      );
+      return;
+    }
+    const result = data as { changed?: boolean; sheetChanged?: boolean } | null;
+    if (result?.sheetChanged) toast("ອັບເດດໃບສັ່ງຜະລິດແລ້ວ ຖ້າພິມໃບໄປແລ້ວ ກະລຸນາພິມໃໝ່", { duration: 8000 });
+    else if (result?.changed) toast.success("ອັບເດດໃບມັດຈຳສັ່ງຜະລິດແລ້ວ");
+  };
+
   const handleUpdate = async () => {
     if (!order || isReadOnlyAdmin) return;
     if (!orderType) return toast.error("ກະລຸນາເລືອກ TYPE");
@@ -1314,6 +1346,7 @@ export default function EditOrderPage() {
       try {
         savedTransferSlips = await uploadOrderTransferSlipsIfNeeded(currentOrderCode);
       } catch (error) {
+        if (!orderItemsUnavailable) await syncLinkedDeposit();
         const message = error instanceof Error ? error.message : "upload_order_transfer_slip_failed";
         setErr(message);
         toast.error(`ບັນທຶກຂໍ້ມູນອໍເດີແລ້ວ ແຕ່ອັບໂຫຼດສະລິບບໍ່ສຳເລັດ: ${message}`);
@@ -1333,6 +1366,8 @@ export default function EditOrderPage() {
         : null;
 
       await safeInsertAction("update_order", "Updated order details", finalHistoryMeta);
+      // Without order_items the pants lines are unknown, so the deposit is left alone.
+      if (!orderItemsUnavailable) await syncLinkedDeposit();
       await reloadAll();
       markClean();
       if (orderItemsUnavailable && hasPantsLine) {
@@ -1805,6 +1840,13 @@ export default function EditOrderPage() {
           ) : null}
         </div>
       </div>
+
+      {linkedDepositMedia?.deposit_id && linkedDepositMedia.size_list_qty !== null && linkedDepositMedia.size_list_qty !== order.short_qty + order.long_qty + order.free_qty ? (
+        <div role="alert" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm font-bold text-amber-800">
+          ຈຳນວນເສື້ອໃນອໍເດີແມ່ນ {(order.short_qty + order.long_qty + order.free_qty).toLocaleString()} ຜືນ ແຕ່ລາຍການໄຊສ໌ໃນໃບສັ່ງຜະລິດລວມໄດ້ {linkedDepositMedia.size_list_qty.toLocaleString()} ຜືນ.{" "}
+          <Link href={`/factory-deposit-orders/new?id=${linkedDepositMedia.deposit_id}`} className="underline">ເປີດໃບສັ່ງຜະລິດເພື່ອກວດໄຊສ໌</Link>
+        </div>
+      ) : null}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
