@@ -2,17 +2,18 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { FileSpreadsheet, FileText } from "lucide-react";
+import { FileDown, FileImage, FileSpreadsheet, FileText } from "lucide-react";
 import toast from "react-hot-toast";
 import { dayLabel, monthLabel, monthsBack, nextMonth, NO_DEPARTMENT, openLines, paidLines, totals, type PayLine, type PayrollData, type PaySlip } from "@/lib/pay-slips";
 import { payrollToday } from "@/lib/payroll-history";
 import { formatAmount, PAY_METHOD_LABELS } from "@/lib/personnel";
-import { Card, cardClass, controlClass, errorText, Field, LoadState, PageHeader, secondaryClass, sendJson, Tag, tdClass, thClass, useLoad } from "../_components/ui";
+import { Card, cardClass, controlClass, errorText, Field, LoadState, PageHeader, primaryClass, secondaryClass, sendJson, Tag, tdClass, thClass, useLoad } from "../_components/ui";
 import { PayslipDialog } from "./_payslip";
+import { downloadPayslips, type PayslipFormat, type PayslipRow as Row } from "./_payslip-download";
 
-type Row = { slip: PaySlip; line: PayLine };
 type CancelTarget = { slip: PaySlip; line?: PayLine };
 const STATUS = { draft: ["amber", "ຮ່າງ"], paid: ["sky", "ຈ່າຍແລ້ວ"], cancelled: ["gray", "ຍົກເລີກແລ້ວ"] } as const;
+const FORMATS = [{ format: "jpg", label: "JPG", Icon: FileImage }, { format: "pdf", label: "PDF", Icon: FileDown }] as const;
 const linkClass = "whitespace-nowrap font-bold text-emerald-700 hover:underline";
 const dangerClass = "whitespace-nowrap font-bold text-rose-700 hover:underline";
 const methodLabel = (line: PayLine) => (line.pay_method ? PAY_METHOD_LABELS[line.pay_method] : "ບໍ່ລະບຸ");
@@ -25,6 +26,7 @@ export default function PayrollStatementPage() {
   const [viewing, setViewing] = useState<Row | null>(null);
   const [cancelling, setCancelling] = useState<CancelTarget | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [saving, setSaving] = useState<{ format: PayslipFormat; lineId?: string; done: number; total: number } | null>(null);
   const { data, error, loading, reload } = useLoad<PayrollData>(`/api/personnel/payroll?year=${month.slice(0, 4)}`);
   // Another year keeps the previous data until its own arrives.
   const ready = data && data.year === month.slice(0, 4) ? data : undefined;
@@ -77,6 +79,16 @@ export default function PayrollStatementPage() {
     } catch (err) { toast.error(errorText(err)); } finally { setExporting(false); }
   }
 
+  // One employee with lineId, otherwise every paid payslip the filters show.
+  async function savePayslips(list: Row[], format: PayslipFormat, lineId?: string) {
+    if (saving || !ready || !list.length) return;
+    setSaving({ format, lineId, done: 0, total: list.length });
+    try {
+      await downloadPayslips(list, ready.slips, format, `payslips-${month}-${format}.zip`, (done) => setSaving({ format, lineId, done, total: list.length }));
+      toast.success(`ດາວໂຫຼດໃບຈ່າຍ ${format.toUpperCase()} ${list.length} ໃບແລ້ວ`);
+    } catch (err) { toast.error(errorText(err)); } finally { setSaving(null); }
+  }
+
   return (
     <div className="space-y-5 text-[var(--theme-foreground)]">
       <PageHeader title="ເງິນເດືອນ" note="Statement ການຈ່າຍແຕ່ລະພະແນກ ແລະ ພະນັກງານ" addHref="/personnel/payroll/new" addLabel="ສ້າງໃບຈ່າຍ" />
@@ -108,6 +120,11 @@ export default function PayrollStatementPage() {
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" disabled={exporting || !paid.length} onClick={() => void exportFile("excel")} className={secondaryClass}><FileSpreadsheet size={16} />Excel</button>
           <button type="button" disabled={exporting || !paid.length} onClick={() => void exportFile("pdf")} className={secondaryClass}><FileText size={16} />PDF</button>
+          {FORMATS.map(({ format, label, Icon }) => (
+            <button key={format} type="button" disabled={Boolean(saving) || !paid.length} onClick={() => void savePayslips(paid, format)} title="ແຍກໄຟລ໌ລະຄົນ. ຖ້າມີຫຼາຍໃບ ຈະລວມຢູ່ໃນ ZIP ດຽວ" className={primaryClass}>
+              <Icon size={16} />{saving?.format === format && !saving.lineId ? `ກຳລັງສ້າງ ${saving.done}/${saving.total}` : `ໃບຈ່າຍ ${label} ທັງໝົດ (${paid.length})`}
+            </button>
+          ))}
         </div>
 
         <TableCard title="ໃບຈ່າຍເງິນເດືອນ" note="ເດືອນໜຶ່ງສ້າງໄດ້ຫຼາຍໃບ" head={["ເລກທີ", "ຫົວຂໍ້", "ວັນຈ່າຍ", ">ຄົນ", ">ຍອດສຸດທິ", "ສະຖານະ", ""]}>
@@ -146,6 +163,13 @@ export default function PayrollStatementPage() {
                     <td className={tdClass}><div className="font-semibold">{methodLabel(line)}</div><div className="whitespace-nowrap text-xs text-slate-500">{slip.old ? "ລະບົບເກົ່າ" : slip.pr_no} · {dayLabel(line.pay_date ?? slip.pay_date)}</div></td>
                     <td className={`${tdClass} text-right`}><div className="flex flex-col items-end gap-1.5">
                       <button type="button" aria-label={`ເບິ່ງໃບຈ່າຍ ${line.full_name}`} onClick={() => setViewing(row)} className={linkClass}>ເບິ່ງໃບຈ່າຍ</button>
+                      <div className="flex gap-3">
+                        {FORMATS.map(({ format, label, Icon }) => (
+                          <button key={format} type="button" disabled={Boolean(saving)} aria-label={`ດາວໂຫຼດ ${label} ${line.full_name}`} onClick={() => void savePayslips([row], format, line.id)} className={`${linkClass} inline-flex items-center gap-1 disabled:opacity-50`}>
+                            <Icon size={14} />{saving?.format === format && saving.lineId === line.id ? "…" : label}
+                          </button>
+                        ))}
+                      </div>
                       {!slip.old && <button type="button" aria-label={`ຍົກເລີກ ${line.full_name}`} onClick={() => setCancelling(row)} className={dangerClass}>ຍົກເລີກລາຍຄົນ</button>}
                     </div></td>
                   </tr>
