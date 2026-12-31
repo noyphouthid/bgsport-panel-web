@@ -394,5 +394,30 @@ assert.equal(afterQ.status,"queued");
 await migration("20261210_close_production_queue_backlog.sql");
 assert.equal((await queue(afterClose)).status,"queued","Replaying never closes newer orders");
 assert.equal((await one(`select backlog_closed_at from factory_production_queue_settings`)).backlog_closed_at.toISOString(),closedAt.toISOString());
+// Plus sizes are part of short/long/free, never extra pieces: scans, history and queue are corrected once.
+await db.exec(`alter table users add column if not exists full_name text; alter table factory_deposit_orders add column if not exists team_name text`);
+await migration("20261216_production_scan_credits.sql");
+await migration("20261217_production_scan_any_worker.sql");
+const scan = async code => (await one(`select record_production_scan($1,$2,array['pattern','print'],$3) as r`,[code,workerA,superadmin])).r;
+const credits = async order => (await db.query(`select piece_qty::float8 as pieces, credit_qty::float8 as credit from production_scan_credits where factory_deposit_order_id=$1 order by stage`,[order.id])).rows;
+const sized = async (code, plus) => {
+  const row = await deposit(code, 24, "12");
+  await db.query(`update factory_deposit_orders set order_code=$2, qty_3xl=$3 where id=$1`,[row.id,code,plus]);
+  return row;
+};
+const plusOrder = await sized("RK26-1",4), plainOrder = await sized("RK26-2",0), editedOrder = await sized("RK26-3",4);
+assert.equal((await scan("RK26-1")).order.pieceQty,28,"Fixture reproduces the double count");
+await scan("RK26-2"); await scan("RK26-3");
+await db.query(`update factory_deposit_orders set short_qty=30 where id=$1`,[editedOrder.id]);
+for (let run = 0; run < 2; run += 1) {
+  await migration("20270106_fix_production_piece_qty_plus_sizes.sql");
+  assert.deepEqual(await credits(plusOrder),[{pieces:24,credit:12},{pieces:24,credit:12}]);
+  assert.deepEqual(await credits(plainOrder),[{pieces:24,credit:12},{pieces:24,credit:12}]);
+  assert.deepEqual(await credits(editedOrder),[{pieces:28,credit:14},{pieces:28,credit:14}],"A sheet edited after its scan keeps its snapshot");
+  assert.equal((await queue(plusOrder)).workload_piece_qty,24);
+  assert.equal((await queue(pants)).workload_piece_qty,11,"Pants still count");
+}
+await sized("RK26-4",10);
+assert.equal((await scan("RK26-4")).order.pieceQty,24);
 await db.close();
 console.log("Production queue SQL passed: one-time backlog close without new credit, send-date priority, held jobs that never block and resume in place, manual superadmin stages/credit, sync persistence, Pattern/print-only credit and allocation, preserved dispatch-only RLS and handoff, missing-helper repair and direct upgrade, merged stages, urgent-first starts, FIFO priority ties, live priority edits, one active order per planner, ordered transitions, preserved audit actors, 12/6/6 balance, monthly totals, garment counts, draft/submission/cancellation, activation cutoff, excluded legacy work, superadmin overrides, monthly reassignment totals, stable assignment, no-worker recovery, status ownership, atomic batches, RLS and migration replay.");
